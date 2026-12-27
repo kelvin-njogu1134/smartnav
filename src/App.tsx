@@ -316,7 +316,7 @@ export default function App() {
               const late = Math.round(((r.durationMillis ?? 0) - (r.staticDurationMillis ?? 0)) / 60000);
               return (
                 <button key={i} className="route" aria-pressed={i === picked} onClick={() => setPicked(i)}>
-                  <span><span className="big">{mins(r.durationMillis)} min</span><br />
+                  <span><span className="big">{mins(r.durationMillis ?? 0)} min</span><br />
                     {r.description ? `via ${r.description}, ` : ""}{dist(r.distanceMeters ?? 0)}</span>
                   <span>Arrive {clock(r.durationMillis ?? 0)}<br />{late > 0 ? `+${late} min traffic` : "No delay reported"}</span>
                 </button>
