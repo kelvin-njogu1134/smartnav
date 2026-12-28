@@ -277,7 +277,7 @@ function Hero() {
           font-weight: 800;
           font-size: clamp(2.2rem, 6vw, 3.75rem);
           line-height: 1.08;
-          color: var(--c-ink, #10231A);
+          color: var(--text-primary);
           letter-spacing: -0.025em;
         }
         .lp-hero__headline em {
@@ -443,7 +443,7 @@ function HowItWorks() {
           letter-spacing: -0.02em;
           line-height: 1.15;
           margin-bottom: 40px;
-          color: var(--c-ink, #10231A);
+          color: var(--text-primary);
         }
         .lp-hiw__steps {
           display: grid;
@@ -477,14 +477,14 @@ function HowItWorks() {
           right: 20px;
           font-size: 2.5rem;
           font-weight: 800;
-          color: var(--c-grey-lt, #E8EFEB);
+          color: var(--border, #E8EFEB);
           line-height: 1;
           pointer-events: none;
         }
         .lp-step__heading {
           font-size: 1.1rem;
           font-weight: 800;
-          color: var(--c-ink, #10231A);
+          color: var(--text-primary);
           margin-bottom: 8px;
         }
         .lp-step__body {
