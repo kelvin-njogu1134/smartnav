@@ -4,12 +4,13 @@ import { setOptions, importLibrary } from "@googlemaps/js-api-loader";
 import {
   Navigation2, Volume2, VolumeX, Crosshair,
   ArrowUp, ArrowUpLeft, ArrowUpRight, ArrowLeft, ArrowRight,
-  RotateCcw, CircleDot,
+  RotateCcw, CircleDot, Map as MapIcon, Navigation as NavIcon,
 } from "lucide-react";
 import Splash from "./components/Splash";
 import SearchCard from "./components/SearchCard";
 import ErrorBanner, { type ErrorKind } from "./components/ErrorBanner";
 import ArrivalScreen from "./components/ArrivalScreen";
+import TrafficTab from "./components/TrafficTab";
 import "./components/MapScreen.css";
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
@@ -210,6 +211,9 @@ export default function App() {
   const [arrived, setArrived] = useState<{
     durationMs: number; distanceM: number; arrivedAt: number;
   } | null>(null);
+
+  // tab: "navigate" | "traffic"
+  const [activeTab, setActiveTab] = useState<"navigate" | "traffic">("navigate");
 
   /* ── Voice ────────────────────────────────────────────────────────────── */
 
@@ -527,144 +531,159 @@ export default function App() {
       {/* ── Splash ─────────────────────────────────────────────────────── */}
       <Splash mapReady={mapReady} onDone={() => setSplashDone(true)} />
 
-      {/* ── Map (always mounted) ───────────────────────────────────────── */}
-      <div className="pn-map" ref={mapBox} />
-
-      {/*
-        The autocomplete web components (fromBox / toBox) must live in exactly
-        one DOM node. We render SearchCard once inside a portal-like wrapper
-        that CSS moves into the right layout slot: on mobile it appears in the
-        floating top-card position; on desktop it appears at the top of the
-        side panel. The panel and sheet wrappers then contain only the content
-        that sits below the card.
-      */}
-
-      {/* ── Single SearchCard instance (CSS positions it) ────────────── */}
-      {!driving && (
-        <div
-          className="pn-search-wrapper"
-          style={{ visibility: uiVisible ? undefined : "hidden" }}
-        >
-          <SearchCard
-            fromBoxRef={fromBox}
-            toBoxRef={toBox}
-            onUseMyLocation={handleUseMyLocation}
-            locating={locating}
-          />
+      {/* ── Tab bar — hidden while driving ────────────────────────────── */}
+      {!driving && splashDone && (
+        <div className="pn-tab-bar" role="tablist" aria-label="App sections">
+          <button
+            role="tab"
+            aria-selected={activeTab === "navigate"}
+            className={`pn-tab${activeTab === "navigate" ? " pn-tab--active" : ""}`}
+            onClick={() => setActiveTab("navigate")}
+          >
+            <NavIcon size={18} aria-hidden="true" />
+            Navigate
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "traffic"}
+            className={`pn-tab${activeTab === "traffic" ? " pn-tab--active" : ""}`}
+            onClick={() => setActiveTab("traffic")}
+          >
+            <MapIcon size={18} aria-hidden="true" />
+            Traffic
+          </button>
         </div>
       )}
 
-      {/* ── Turn banner (mobile, driving) ─────────────────────────────── */}
-      {driving && (
-        <div
-          className="pn-top-mobile"
-          style={{ visibility: uiVisible ? undefined : "hidden" }}
-        >
-          <div className="pn-sign" aria-live="polite" aria-atomic="true">
-            <span className="pn-sign__icon" aria-hidden="true">
-              {info.icon}
-            </span>
-            <div>
-              <span className="pn-sign__dist">{info.gap}</span>
-              <div className="pn-sign__text">{info.text}</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ════════════════ DESKTOP: side panel ═══════════════════════════ */}
+      {/* ── Traffic tab (kept mounted, hidden when not active) ─────────── */}
       <div
-        className="pn-side-panel"
-        style={{ visibility: uiVisible ? undefined : "hidden" }}
+        className="pn-tab-content"
+        style={{ display: activeTab === "traffic" && splashDone ? "block" : "none" }}
+        role="tabpanel"
+        aria-label="Traffic"
       >
+        <TrafficTab />
+      </div>
+
+      {/* ── Navigate tab content ───────────────────────────────────────── */}
+      <div
+        className="pn-tab-content"
+        style={{ display: activeTab === "navigate" || driving ? "block" : "none" }}
+        role="tabpanel"
+        aria-label="Navigate"
+      >
+        {/* Map (always mounted) */}
+        <div className="pn-map" ref={mapBox} />
+
+        {/* Single SearchCard instance (CSS positions it) */}
         {!driving && (
-          <>
-            {errorKind && <ErrorBanner kind={errorKind} />}
-            {statusMsg && !errorKind && (
-              <ErrorBanner kind="info" message={statusMsg} />
-            )}
-            <RoutesPanel
-              routes={routes}
-              picked={picked}
-              onPick={setPicked}
-              busy={busy}
-              hasTo={!!to}
-              onFindRoutes={findRoutes}
-              onStart={start}
+          <div
+            className="pn-search-wrapper"
+            style={{ visibility: uiVisible ? undefined : "hidden" }}
+          >
+            <SearchCard
+              fromBoxRef={fromBox}
+              toBoxRef={toBox}
+              onUseMyLocation={handleUseMyLocation}
+              locating={locating}
             />
-          </>
+          </div>
         )}
+
+        {/* Turn banner (mobile, driving) */}
         {driving && (
-          <>
-            <div className="pn-sign pn-sign--panel" aria-live="polite" aria-atomic="true">
-              <span className="pn-sign__icon" aria-hidden="true">
-                {info.icon}
-              </span>
+          <div
+            className="pn-top-mobile"
+            style={{ visibility: uiVisible ? undefined : "hidden" }}
+          >
+            <div className="pn-sign" aria-live="polite" aria-atomic="true">
+              <span className="pn-sign__icon" aria-hidden="true">{info.icon}</span>
               <div>
                 <span className="pn-sign__dist">{info.gap}</span>
                 <div className="pn-sign__text">{info.text}</div>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Desktop side panel */}
+        <div
+          className="pn-side-panel"
+          style={{ visibility: uiVisible ? undefined : "hidden" }}
+        >
+          {!driving && (
+            <>
+              {errorKind && <ErrorBanner kind={errorKind} />}
+              {statusMsg && !errorKind && (
+                <ErrorBanner kind="info" message={statusMsg} />
+              )}
+              <RoutesPanel
+                routes={routes}
+                picked={picked}
+                onPick={setPicked}
+                busy={busy}
+                hasTo={!!to}
+                onFindRoutes={findRoutes}
+                onStart={start}
+              />
+            </>
+          )}
+          {driving && (
+            <>
+              <div className="pn-sign pn-sign--panel" aria-live="polite" aria-atomic="true">
+                <span className="pn-sign__icon" aria-hidden="true">{info.icon}</span>
+                <div>
+                  <span className="pn-sign__dist">{info.gap}</span>
+                  <div className="pn-sign__text">{info.text}</div>
+                </div>
+              </div>
+              <NavPanel
+                info={info}
+                muted={muted}
+                free={free}
+                routes={routes}
+                onMuteToggle={() => { voice.current = muted; setMuted(!muted); speechSynthesis.cancel(); }}
+                onRecentre={() => { follow.current = true; setFree(false); }}
+                onStop={() => stop("user")}
+              />
+            </>
+          )}
+        </div>
+
+        {/* Mobile bottom sheet */}
+        <div
+          className="pn-sheet-mobile"
+          style={{ visibility: uiVisible ? undefined : "hidden" }}
+        >
+          {!driving && (
+            <>
+              {errorKind && <ErrorBanner kind={errorKind} />}
+              {statusMsg && !errorKind && (
+                <ErrorBanner kind="info" message={statusMsg} />
+              )}
+              <RoutesPanel
+                routes={routes}
+                picked={picked}
+                onPick={setPicked}
+                busy={busy}
+                hasTo={!!to}
+                onFindRoutes={findRoutes}
+                onStart={start}
+              />
+            </>
+          )}
+          {driving && (
             <NavPanel
               info={info}
               muted={muted}
               free={free}
               routes={routes}
-              onMuteToggle={() => {
-                voice.current = muted;
-                setMuted(!muted);
-                speechSynthesis.cancel();
-              }}
-              onRecentre={() => {
-                follow.current = true;
-                setFree(false);
-              }}
+              onMuteToggle={() => { voice.current = muted; setMuted(!muted); speechSynthesis.cancel(); }}
+              onRecentre={() => { follow.current = true; setFree(false); }}
               onStop={() => stop("user")}
             />
-          </>
-        )}
-      </div>
-
-      {/* ════════════════ MOBILE: bottom sheet ═══════════════════════════ */}
-      <div
-        className="pn-sheet-mobile"
-        style={{ visibility: uiVisible ? undefined : "hidden" }}
-      >
-        {!driving && (
-          <>
-            {errorKind && <ErrorBanner kind={errorKind} />}
-            {statusMsg && !errorKind && (
-              <ErrorBanner kind="info" message={statusMsg} />
-            )}
-            <RoutesPanel
-              routes={routes}
-              picked={picked}
-              onPick={setPicked}
-              busy={busy}
-              hasTo={!!to}
-              onFindRoutes={findRoutes}
-              onStart={start}
-            />
-          </>
-        )}
-        {driving && (
-          <NavPanel
-            info={info}
-            muted={muted}
-            free={free}
-            routes={routes}
-            onMuteToggle={() => {
-              voice.current = muted;
-              setMuted(!muted);
-              speechSynthesis.cancel();
-            }}
-            onRecentre={() => {
-              follow.current = true;
-              setFree(false);
-            }}
-            onStop={() => stop("user")}
-          />
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

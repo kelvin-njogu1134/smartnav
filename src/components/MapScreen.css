@@ -20,6 +20,8 @@
   overflow: hidden;
   font-family: 'Overpass', system-ui, sans-serif;
   color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
 }
 
 /* Map fills the entire shell, behind all UI */
@@ -280,6 +282,65 @@
   color: var(--c-green);
   font-weight: 600;
   text-underline-offset: 2px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   TAB BAR
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-tab-bar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  background: var(--bg-surface);
+  border-bottom: 1.5px solid var(--border);
+  /* Respect notch at top */
+  padding-top: env(safe-area-inset-top, 0px);
+  flex-shrink: 0;
+}
+
+.pn-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 12px 8px;
+  min-height: 52px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.pn-tab:hover { color: var(--text-primary); }
+.pn-tab--active {
+  color: var(--c-green);
+  border-bottom-color: var(--c-green);
+}
+
+/* ── Tab content panels ── */
+.pn-tab-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* Full height minus the tab bar */
+  height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
+  overflow: hidden;
+}
+
+/* When driving the tab bar is hidden, so the content fills the whole shell */
+.pn-tab-content--fullscreen {
+  height: 100dvh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pn-tab { transition: none; }
 }
 
 
