@@ -1,0 +1,557 @@
+/*
+ * Penya map-screen styles.
+ *
+ * Layout layers (z-index order, low→high):
+ *   pn-map (0)  →  pn-side-panel / pn-sheet-mobile / pn-search-wrapper (10-11)
+ *   →  pn-top-mobile (12)  →  Splash (1000)  →  ArrivalScreen (200)
+ *
+ * Google attribution lives on the map canvas. The sheet and panel are
+ * sized and padded so they never cover it.
+ */
+
+/* ══════════════════════════════════════════════════════════════════════════
+   APP SHELL
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  font-family: 'Overpass', system-ui, sans-serif;
+  color: var(--text-primary);
+}
+
+/* Map fills the entire shell, behind all UI */
+.pn-map {
+  position: absolute;
+  inset: 0;
+  /* Extend under the notch and home-indicator cutouts */
+  top:    calc(-1 * env(safe-area-inset-top,    0px));
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DESKTOP SIDE PANEL  (≥ 768 px)
+══════════════════════════════════════════════════════════════════════════ */
+
+@media (min-width: 768px) {
+  .pn-side-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 360px;
+    height: 100%;
+    background: var(--bg-surface);
+    box-shadow: 4px 0 24px rgba(16, 35, 26, 0.14);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    /*
+     * Top padding reserves space for the .pn-search-wrapper that is
+     * absolutely positioned over the top of this panel.
+     * ~176px = 16px top gap + safe-area + card height (~140px).
+     */
+    padding:
+      calc(176px + env(safe-area-inset-top, 0px))
+      16px
+      calc(16px  + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+
+  /* Shift map right so the panel doesn't cover any of it */
+  .pn-map {
+    left: 360px;
+  }
+
+  /* Mobile-only layers hidden on desktop */
+  .pn-top-mobile,
+  .pn-sheet-mobile {
+    display: none !important;
+  }
+}
+
+/* Hide the desktop panel on mobile */
+@media (max-width: 767px) {
+  .pn-side-panel { display: none; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SEARCH CARD WRAPPER
+   Single SearchCard instance; CSS repositions it per breakpoint.
+══════════════════════════════════════════════════════════════════════════ */
+
+/* Mobile: floating overlay above the map */
+.pn-search-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 11;
+  padding:
+    calc(10px + env(safe-area-inset-top,   0px))
+    12px
+    0;
+  max-width: 520px;
+  margin: 0 auto;
+  /* Only card itself should capture pointer events */
+  pointer-events: none;
+}
+.pn-search-wrapper > * {
+  pointer-events: auto;
+}
+
+/* Desktop: pin to the top of the side-panel column */
+@media (min-width: 768px) {
+  .pn-search-wrapper {
+    right:  auto;
+    width:  360px;
+    max-width: 360px;
+    margin: 0;
+    padding:
+      calc(16px + env(safe-area-inset-top, 0px))
+      16px
+      0;
+    z-index: 11;
+  }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MOBILE: FLOATING TOP LAYER  (turn banner while driving)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-top-mobile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  padding:
+    calc(10px + env(safe-area-inset-top, 0px))
+    12px
+    0;
+  max-width: 520px;
+  margin: 0 auto;
+  pointer-events: none;
+}
+.pn-top-mobile > * {
+  pointer-events: auto;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MOBILE: BOTTOM SHEET
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-sheet-mobile {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: var(--bg-surface);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -6px 24px rgba(16, 35, 26, 0.14);
+  /*
+   * Bottom padding = safe-area + 48px.
+   * Google attribution renders ~32px above the bottom edge;
+   * 48px gives it 16px of breathing room.
+   */
+  padding:
+    8px                                           /* handle area */
+    16px
+    calc(48px + env(safe-area-inset-bottom, 0px));
+  max-height: 46dvh;
+  overflow-y: auto;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+/* Drag handle */
+.pn-sheet-mobile::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  margin: 0 auto 12px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SEARCH CARD
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-search-card {
+  background: var(--bg-surface);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 4px 20px rgba(16, 35, 26, 0.18);
+}
+
+/* Google's web component needs explicit width to render correctly */
+.pn-search-card gmp-place-autocomplete {
+  width: 100%;
+  color-scheme: light;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.pn-search-card__divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+/* "Use my location" button */
+.pn-loc-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--c-green-lt);
+  color: var(--c-green);
+  border: none;
+  border-radius: 10px;
+  padding: 0 14px;
+  min-height: 48px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pn-loc-btn:hover    { background: color-mix(in srgb, var(--c-green) 15%, var(--c-green-lt)); }
+.pn-loc-btn:active   { background: color-mix(in srgb, var(--c-green) 25%, var(--c-green-lt)); }
+.pn-loc-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ERROR / STATUS BANNERS
+   Uses the --bg-error / --bg-warn / --bg-info tokens that are dark-mode
+   aware (defined in index.css).
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--bg-error);
+  border: 1.5px solid var(--border-error);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+.pn-error--warn {
+  background: var(--bg-warn);
+  border-color: var(--border-warn);
+}
+.pn-error--info {
+  background: var(--bg-info);
+  border-color: var(--border-info);
+  color: var(--text-muted);
+}
+
+.pn-error__icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--c-red);
+}
+.pn-error--warn .pn-error__icon { color: var(--icon-warn); }
+.pn-error--info .pn-error__icon { color: var(--c-green); }
+
+.pn-error__body strong {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.pn-error__body a {
+  color: var(--c-green);
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   TURN SIGN BANNER  (driving)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-sign {
+  background: var(--c-green);
+  color: #fff;
+  border-radius: 16px;
+  border: 3px solid #fff;
+  box-shadow: 0 6px 24px rgba(16, 35, 26, 0.40);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  min-height: 76px;
+}
+
+/* Yellow icon column */
+.pn-sign__icon {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-yellow);
+}
+
+/* Large distance readout */
+.pn-sign__dist {
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1;
+  display: block;
+  color: #fff;
+  /* Minimum readable in direct sunlight */
+  text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+
+/* Instruction text */
+.pn-sign__text {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Desktop panel variant: drop the floating-card treatment */
+.pn-sign--panel {
+  border: none;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SHARED SHEET / PANEL CONTENT
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ── Primary CTA ── */
+.pn-btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--c-yellow);
+  color: var(--c-ink);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  border: none;
+  border-radius: 12px;
+  padding: 0 20px;
+  min-height: 52px;
+  width: 100%;
+  cursor: pointer;
+  /* text-shadow helps sunlight legibility on the yellow button */
+  text-shadow: 0 1px 0 rgba(255,255,255,0.25);
+  transition: background 0.15s, transform 0.1s;
+  margin-top: 8px;
+}
+.pn-btn-primary:hover    { background: var(--c-yellow-dk); }
+.pn-btn-primary:active   { transform: scale(0.98); }
+.pn-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* ── Secondary ghost buttons ── */
+.pn-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border-radius: 12px;
+  padding: 0 16px;
+  min-height: 48px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.pn-btn:hover    { background: var(--c-green-lt); border-color: var(--c-green); }
+.pn-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Danger variant — End trip */
+.pn-btn--danger {
+  border-color: var(--c-red);
+  color: var(--c-red);
+}
+.pn-btn--danger:hover {
+  background: var(--bg-error);
+  border-color: var(--c-red);
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ROUTE CARDS
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-route-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.pn-route-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-surface);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  min-height: 72px; /* generous touch target */
+}
+.pn-route-card:hover               { border-color: var(--c-green); }
+.pn-route-card[aria-pressed="true"] {
+  border-color: var(--c-green);
+  background: var(--c-green-lt);
+}
+
+/* "Fastest" pill */
+.pn-route-card__fastest {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--c-green);
+  background: var(--c-green-lt);
+  border-radius: 6px;
+  padding: 2px 7px;
+  margin-bottom: 5px;
+}
+
+.pn-route-card__time {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--c-ink);
+}
+@media (prefers-color-scheme: dark) {
+  .pn-route-card__time { color: var(--text-primary); }
+}
+
+.pn-route-card__meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.pn-route-card__right {
+  text-align: right;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.pn-route-card__delay {
+  color: var(--c-red);
+  font-weight: 700;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ETA BAR  (while driving)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-eta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pn-eta__time {
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.pn-eta__detail {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   POSITION MARKER  (my location arrow)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-me {
+  width: 0;
+  height: 0;
+  border-left:   10px solid transparent;
+  border-right:  10px solid transparent;
+  border-bottom: 26px solid #1a73e8;
+  border-top: 0;
+  filter: drop-shadow(0 0 4px rgba(255,255,255,0.95));
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LEGAL / DISCLAIMER TEXT
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-legal {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+  padding-top: 6px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   REDUCED MOTION
+══════════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  .pn-btn-primary,
+  .pn-btn,
+  .pn-loc-btn,
+  .pn-route-card {
+    transition: none;
+  }
+}
