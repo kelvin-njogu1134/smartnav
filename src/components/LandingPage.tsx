@@ -1,623 +1,506 @@
 /**
- * Penya landing page.
+ * Penya landing page — Sokora UI design system.
  *
- * Sections: Navbar · Hero · About · How it works · Footer
- *
- * "Start" / "Start navigating" sets location.hash = "#app" which the
- * root router picks up and swaps in the navigation app.
+ * All class names come from src/tokens.css; no inline <style> blocks.
+ * Scroll reveal: IntersectionObserver adds `is-visible` to .reveal elements
+ * once <html> has the `js-anim` class (applied on mount).
  */
 
-import { useState, useEffect } from "react";
-import { Menu, X, MapPin, Route, Navigation } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Menu, X, MapPin, Route, Navigation, Zap, Shield, Clock } from "lucide-react";
 import Logo from "./Logo";
 
-/* ── helpers ────────────────────────────────────────────────────────────── */
+/* ── Helpers ────────────────────────────────────────────────────────────── */
 
 function goToApp(e: React.MouseEvent) {
   e.preventDefault();
   window.location.hash = "#app";
 }
 
-function scrollTo(id: string) {
+function scrollToId(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 }
 
-/* ── Road illustration ──────────────────────────────────────────────────── */
-// Original SVG: a straight road with lane markings converging to a vanishing
-// point, flanked by two tall buildings drawn in outline, under an open sky.
-// All geometry is original — no assets from any third party.
-function RoadIllustration() {
+/* ── Scroll-reveal hook ─────────────────────────────────────────────────── */
+
+function useScrollReveal() {
+  useEffect(() => {
+    document.documentElement.classList.add("js-anim");
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add("is-visible");
+            io.unobserve(e.target);
+          }
+        });
+      },
+      { threshold: 0.12 }
+    );
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+}
+
+/* ── Road illustration (hero frame 1 content) ───────────────────────────── */
+
+function RoadSVG() {
   return (
-    <svg
-      viewBox="0 0 480 320"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      style={{ width: "100%", maxWidth: 480, height: "auto" }}
-    >
-      {/* Sky */}
-      <rect width="480" height="320" fill="#EEF7F2" rx="16" />
+    <svg viewBox="0 0 280 310" fill="none" xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true" style={{ width: "100%", height: "100%" }}>
+      {/* Night sky */}
+      <rect width="280" height="310" fill="#0b1220" />
+      {/* Stars */}
+      <circle cx="40" cy="30" r="1.2" fill="#fff" opacity="0.6" />
+      <circle cx="120" cy="18" r="1" fill="#fff" opacity="0.5" />
+      <circle cx="200" cy="40" r="1.5" fill="#fff" opacity="0.4" />
+      <circle cx="250" cy="20" r="1" fill="#fff" opacity="0.6" />
+      <circle cx="80" cy="55" r="0.8" fill="#fff" opacity="0.4" />
+      {/* Buildings silhouette */}
+      <rect x="0"   y="130" width="60"  height="180" fill="#152030" />
+      <rect x="0"   y="110" width="40"  height="200" fill="#1a2a3e" />
+      <rect x="210" y="140" width="70"  height="170" fill="#152030" />
+      <rect x="230" y="120" width="50"  height="190" fill="#1a2a3e" />
+      {/* Windows */}
+      {[0,1,2,3].map(r => [0,1].map(c => (
+        <rect key={`w1-${r}-${c}`} x={8 + c*16} y={120 + r*22} width="10" height="14"
+          fill="#FFD23F" opacity={Math.random() > 0.4 ? 0.8 : 0.1} />
+      )))}
+      {[0,1,2,3].map(r => [0,1].map(c => (
+        <rect key={`w2-${r}-${c}`} x={232 + c*16} y={128 + r*22} width="10" height="14"
+          fill="#FFD23F" opacity={Math.random() > 0.4 ? 0.8 : 0.1} />
+      )))}
+      {/* Road */}
+      <path d="M 90 310 L 140 180 L 190 310 Z" fill="#1e2d3d" />
+      <line x1="90" y1="310" x2="140" y2="180" stroke="#FFD23F" strokeWidth="1.5" strokeDasharray="10 8" opacity="0.6" />
+      <line x1="190" y1="310" x2="140" y2="180" stroke="#FFD23F" strokeWidth="1.5" strokeDasharray="10 8" opacity="0.6" />
+      <line x1="140" y1="310" x2="140" y2="180" stroke="#FFD23F" strokeWidth="2" strokeDasharray="12 9" opacity="0.5" />
+      {/* Traffic glow */}
+      <circle cx="140" cy="186" r="8" fill="#0B5D3B" opacity="0.9" />
+      <circle cx="140" cy="186" r="4" fill="#FFD23F" />
+    </svg>
+  );
+}
 
-      {/* Sun */}
-      <circle cx="400" cy="60" r="32" fill="#FFD23F" opacity="0.6" />
-
-      {/* Far buildings (silhouette) */}
-      <rect x="60"  y="110" width="50" height="100" fill="#C8DDD2" rx="2" />
-      <rect x="68"  y="118" width="10" height="12"  fill="#fff" opacity="0.6" />
-      <rect x="84"  y="118" width="10" height="12"  fill="#fff" opacity="0.6" />
-      <rect x="68"  y="136" width="10" height="12"  fill="#fff" opacity="0.4" />
-      <rect x="84"  y="136" width="10" height="12"  fill="#fff" opacity="0.4" />
-
-      <rect x="370" y="90"  width="60" height="120" fill="#C8DDD2" rx="2" />
-      <rect x="378" y="100" width="12" height="14"  fill="#fff" opacity="0.6" />
-      <rect x="396" y="100" width="12" height="14"  fill="#fff" opacity="0.6" />
-      <rect x="378" y="120" width="12" height="14"  fill="#fff" opacity="0.4" />
-      <rect x="396" y="120" width="12" height="14"  fill="#fff" opacity="0.4" />
-      <rect x="378" y="140" width="12" height="14"  fill="#fff" opacity="0.3" />
-
-      {/* Ground */}
-      <rect x="0" y="210" width="480" height="110" fill="#D6E8DC" />
-
-      {/* Road surface */}
-      <path d="M 170 320 L 240 170 L 310 320 Z" fill="#9AA5A0" />
-      {/* Road border lines */}
-      <line x1="170" y1="320" x2="240" y2="170" stroke="#fff" strokeWidth="1.5" strokeDasharray="6 5" />
-      <line x1="310" y1="320" x2="240" y2="170" stroke="#fff" strokeWidth="1.5" strokeDasharray="6 5" />
-      {/* Centre lane markings */}
-      <line x1="240" y1="320" x2="240" y2="170" stroke="#FFD23F" strokeWidth="2.5" strokeDasharray="14 10" />
-
-      {/* Arrow on road pointing forward */}
-      <polygon points="240,185 233,203 237,203 237,220 243,220 243,203 247,203" fill="#0B5D3B" opacity="0.85" />
-
-      {/* Left kerb building */}
-      <rect x="30"  y="160" width="140" height="160" fill="#B8CFC4" rx="3" />
-      <rect x="40"  y="172" width="18" height="22"   fill="#fff" opacity="0.55" />
-      <rect x="66"  y="172" width="18" height="22"   fill="#fff" opacity="0.55" />
-      <rect x="92"  y="172" width="18" height="22"   fill="#fff" opacity="0.4" />
-      <rect x="40"  y="204" width="18" height="22"   fill="#fff" opacity="0.4" />
-      <rect x="66"  y="204" width="18" height="22"   fill="#fff" opacity="0.3" />
-      <rect x="92"  y="204" width="18" height="22"   fill="#fff" opacity="0.3" />
-
-      {/* Right kerb building */}
-      <rect x="310" y="150" width="150" height="170" fill="#B8CFC4" rx="3" />
-      <rect x="320" y="162" width="20" height="24"   fill="#fff" opacity="0.55" />
-      <rect x="348" y="162" width="20" height="24"   fill="#fff" opacity="0.55" />
-      <rect x="376" y="162" width="20" height="24"   fill="#fff" opacity="0.4" />
-      <rect x="320" y="196" width="20" height="24"   fill="#fff" opacity="0.4" />
-      <rect x="348" y="196" width="20" height="24"   fill="#fff" opacity="0.3" />
-      <rect x="376" y="196" width="20" height="24"   fill="#fff" opacity="0.3" />
-
-      {/* Traffic lights */}
-      <rect x="155" y="175" width="8"  height="34" fill="#6B8A7A" rx="1" />
-      <rect x="152" y="162" width="14" height="26" fill="#2E4A3A" rx="3" />
-      <circle cx="159" cy="168" r="3.5" fill="#D93025" />
-      <circle cx="159" cy="176" r="3.5" fill="#FFD23F" />
-      <circle cx="159" cy="184" r="3.5" fill="#0B5D3B" />
-
-      {/* Route highlight ribbon coming from top */}
-      <path d="M228 0 Q240 80 240 170" stroke="#0B5D3B" strokeWidth="4" strokeDasharray="8 6" opacity="0.35" />
+function CityNightSVG() {
+  return (
+    <svg viewBox="0 0 240 400" fill="none" xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true" style={{ width: "100%", height: "100%" }}>
+      {/* Deep night sky */}
+      <rect width="240" height="400" fill="#040d1a" />
+      {/* Moon */}
+      <circle cx="190" cy="40" r="22" fill="#1a2a3e" />
+      <circle cx="200" cy="34" r="18" fill="#f0e8c8" opacity="0.9" />
+      {/* Stars */}
+      {[[30,25],[70,45],[150,20],[210,70],[20,80],[120,55]].map(([x,y], i) => (
+        <circle key={i} cx={x} cy={y} r={0.9+i*0.1} fill="#fff" opacity={0.3+i*0.07} />
+      ))}
+      {/* Background tower */}
+      <rect x="80"  y="80"  width="80"  height="320" fill="#0b1726" />
+      <rect x="90"  y="60"  width="60"  height="340" fill="#0e1e30" />
+      {/* Foreground building left */}
+      <rect x="0"   y="160" width="90"  height="240" fill="#091422" />
+      <rect x="0"   y="140" width="70"  height="260" fill="#0c1b2b" />
+      {/* Foreground building right */}
+      <rect x="150" y="150" width="90"  height="250" fill="#091422" />
+      <rect x="170" y="130" width="70"  height="270" fill="#0c1b2b" />
+      {/* Windows — tower */}
+      {[0,1,2,3,4,5,6].map(r => [0,1,2].map(c => (
+        <rect key={`t-${r}-${c}`} x={96 + c*17} y={80 + r*28} width="11" height="17"
+          fill="#FFD23F" opacity={[0.9,0.1,0.8,0.1,0.9,0.1,0.8][r]} />
+      )))}
+      {/* Windows — left bldg */}
+      {[0,1,2].map(r => [0,1].map(c => (
+        <rect key={`l-${r}-${c}`} x={8 + c*20} y={160 + r*34} width="13" height="20"
+          fill="#FFD23F" opacity={[0.8,0.2,0.9][r]} />
+      )))}
+      {/* Windows — right bldg */}
+      {[0,1,2].map(r => [0,1].map(c => (
+        <rect key={`r-${r}-${c}`} x={160 + c*20} y={158 + r*34} width="13" height="20"
+          fill="#FFD23F" opacity={[0.2,0.9,0.1][r]} />
+      )))}
+      {/* Street at bottom */}
+      <rect x="0" y="360" width="240" height="40" fill="#06111e" />
+      {/* Street lights */}
+      <line x1="40"  y1="300" x2="40"  y2="360" stroke="#2a3d52" strokeWidth="3" />
+      <circle cx="40"  cy="298" r="6" fill="#FFD23F" opacity="0.9" />
+      <line x1="200" y1="300" x2="200" y2="360" stroke="#2a3d52" strokeWidth="3" />
+      <circle cx="200" cy="298" r="6" fill="#FFD23F" opacity="0.9" />
+      {/* Green route pin */}
+      <circle cx="120" cy="340" r="10" fill="#0B5D3B" />
+      <circle cx="120" cy="340" r="5" fill="#FFD23F" />
     </svg>
   );
 }
 
 /* ── Navbar ─────────────────────────────────────────────────────────────── */
+
 function Navbar() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen]   = useState(false);
+  const [scrolled, setScrolled]   = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10);
+    const onScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Lock body scroll when drawer is open
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [menuOpen]);
+
+  const close = () => setMenuOpen(false);
+
   return (
     <>
-      <style>{`
-        .lp-nav {
-          position: sticky;
-          top: 0;
-          z-index: 100;
-          background: var(--c-green, #0B5D3B);
-          padding: 0 24px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          height: 64px;
-          transition: box-shadow 0.2s;
-        }
-        .lp-nav[data-scrolled="true"] {
-          box-shadow: 0 2px 16px rgba(0,0,0,0.25);
-        }
-        .lp-nav__brand {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          text-decoration: none;
-          color: #fff;
-          font-weight: 800;
-          font-size: 1.25rem;
-          letter-spacing: -0.02em;
-        }
-        .lp-nav__links {
-          display: flex;
-          gap: 32px;
-          list-style: none;
-          margin: 0;
-          padding: 0;
-        }
-        .lp-nav__links a {
-          color: rgba(255,255,255,0.85);
-          text-decoration: none;
-          font-weight: 600;
-          font-size: 0.95rem;
-          transition: color 0.15s;
-        }
-        .lp-nav__links a:hover { color: #FFD23F; }
-        .lp-nav__start {
-          background: #FFD23F;
-          color: #10231A;
-          font-weight: 800;
-          font-size: 0.95rem;
-          border: none;
-          border-radius: 10px;
-          padding: 0 20px;
-          min-height: 48px;
-          cursor: pointer;
-          text-decoration: none;
-          display: inline-flex;
-          align-items: center;
-          white-space: nowrap;
-          transition: background 0.15s, transform 0.1s;
-        }
-        .lp-nav__start:hover { background: #e6b800; }
-        .lp-nav__start:active { transform: scale(0.97); }
-        .lp-nav__hamburger {
-          display: none;
-          background: none;
-          border: none;
-          color: #fff;
-          cursor: pointer;
-          padding: 8px;
-          border-radius: 8px;
-          min-width: 44px;
-          min-height: 44px;
-          align-items: center;
-          justify-content: center;
-        }
-        .lp-nav__drawer {
-          display: none;
-          position: fixed;
-          top: 64px;
-          left: 0; right: 0;
-          background: var(--c-green, #0B5D3B);
-          border-top: 1px solid rgba(255,255,255,0.12);
-          padding: 16px 24px 24px;
-          flex-direction: column;
-          gap: 4px;
-          z-index: 99;
-          box-shadow: 0 8px 24px rgba(0,0,0,0.25);
-        }
-        .lp-nav__drawer a {
-          color: rgba(255,255,255,0.9);
-          text-decoration: none;
-          font-weight: 600;
-          font-size: 1.05rem;
-          padding: 12px 0;
-          min-height: 48px;
-          display: flex;
-          align-items: center;
-          border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-        .lp-nav__drawer a:last-of-type { border-bottom: none; }
-
-        @media (max-width: 600px) {
-          .lp-nav__links  { display: none; }
-          .lp-nav__hamburger { display: inline-flex; }
-          .lp-nav__drawer[data-open="true"] { display: flex; }
-        }
-      `}</style>
-
-      <nav className="lp-nav" data-scrolled={String(scrolled)} aria-label="Main navigation">
+      <header
+        className={`sk-nav${scrolled || menuOpen ? " sk-nav--solid" : ""}`}
+        role="banner"
+      >
         {/* Brand */}
-        <a href="/" className="lp-nav__brand" onClick={(e) => { e.preventDefault(); scrollTo("hero"); }}>
-          <Logo size={32} />
+        <a
+          href="/"
+          className="sk-nav__brand"
+          onClick={(e) => { e.preventDefault(); scrollToId("hero"); close(); }}
+          aria-label="Penya home"
+        >
+          <Logo size={30} />
           Penya
         </a>
 
-        {/* Desktop links */}
-        <ul className="lp-nav__links" role="list">
-          <li><a href="#about"       onClick={(e) => { e.preventDefault(); scrollTo("about"); }}>About</a></li>
-          <li><a href="#how-it-works" onClick={(e) => { e.preventDefault(); scrollTo("how-it-works"); }}>How it works</a></li>
+        {/* Desktop nav links */}
+        <ul className="sk-nav__links" role="list">
+          <li>
+            <a href="#about" className="sk-nav__link"
+              onClick={(e) => { e.preventDefault(); scrollToId("about"); }}>
+              About
+            </a>
+          </li>
+          <li>
+            <a href="#how-it-works" className="sk-nav__link"
+              onClick={(e) => { e.preventDefault(); scrollToId("how-it-works"); }}>
+              How it works
+            </a>
+          </li>
         </ul>
 
-        {/* CTA */}
-        <a href="#app" className="lp-nav__start" onClick={goToApp}>Start</a>
+        {/* Desktop CTA */}
+        <div className="sk-nav__actions">
+          <a href="#app" className="sk-nav__cta" onClick={goToApp}>
+            <Navigation size={15} aria-hidden="true" />
+            Start
+          </a>
+        </div>
 
         {/* Mobile hamburger */}
         <button
-          className="lp-nav__hamburger"
+          className="sk-nav__hamburger"
           aria-label={menuOpen ? "Close menu" : "Open menu"}
           aria-expanded={menuOpen}
+          aria-controls="sk-nav-drawer"
           onClick={() => setMenuOpen((v) => !v)}
         >
-          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
-      </nav>
+      </header>
 
       {/* Mobile drawer */}
-      <div className="lp-nav__drawer" data-open={String(menuOpen)} role="menu">
-        <a href="#about"        role="menuitem" onClick={(e) => { e.preventDefault(); scrollTo("about");        setMenuOpen(false); }}>About</a>
-        <a href="#how-it-works" role="menuitem" onClick={(e) => { e.preventDefault(); scrollTo("how-it-works"); setMenuOpen(false); }}>How it works</a>
-      </div>
+      <nav
+        id="sk-nav-drawer"
+        className="sk-nav__drawer"
+        data-open={String(menuOpen)}
+        aria-label="Mobile navigation"
+      >
+        <a href="#about" className="sk-nav__drawer-link"
+          onClick={(e) => { e.preventDefault(); scrollToId("about"); close(); }}>
+          About
+        </a>
+        <a href="#how-it-works" className="sk-nav__drawer-link"
+          onClick={(e) => { e.preventDefault(); scrollToId("how-it-works"); close(); }}>
+          How it works
+        </a>
+        <a href="#app" className="sk-nav__drawer-cta" onClick={(e) => { goToApp(e); close(); }}>
+          <Navigation size={16} aria-hidden="true" />
+          Start navigating
+        </a>
+      </nav>
     </>
   );
 }
 
 /* ── Hero ───────────────────────────────────────────────────────────────── */
+
 function Hero() {
   return (
-    <>
-      <style>{`
-        .lp-hero {
-          background: var(--bg-page, #F5F7F5);
-          padding: clamp(48px, 10vw, 100px) 24px clamp(48px, 8vw, 80px);
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 40px;
-          align-items: center;
-          max-width: 1100px;
-          margin: 0 auto;
-        }
-        @media (min-width: 720px) {
-          .lp-hero { grid-template-columns: 1fr 1fr; gap: 60px; }
-        }
-        .lp-hero__text { display: flex; flex-direction: column; gap: 20px; }
-        .lp-hero__headline {
-          font-weight: 800;
-          font-size: clamp(2.2rem, 6vw, 3.75rem);
-          line-height: 1.08;
-          color: var(--text-primary);
-          letter-spacing: -0.025em;
-        }
-        .lp-hero__headline em {
-          font-style: normal;
-          color: var(--c-green, #0B5D3B);
-        }
-        .lp-hero__sub {
-          font-size: clamp(1rem, 2.5vw, 1.2rem);
-          color: var(--text-muted, #2E4A3A);
-          line-height: 1.55;
-          max-width: 44ch;
-        }
-        .lp-hero__cta {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          background: var(--c-green, #0B5D3B);
-          color: #fff;
-          font-weight: 800;
-          font-size: 1.05rem;
-          border: none;
-          border-radius: 12px;
-          padding: 0 28px;
-          height: 52px;
-          cursor: pointer;
-          text-decoration: none;
-          align-self: flex-start;
-          transition: background 0.15s, transform 0.1s;
-        }
-        .lp-hero__cta:hover  { background: #084D30; }
-        .lp-hero__cta:active { transform: scale(0.97); }
-        .lp-hero__art {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-        }
-      `}</style>
+    <section id="hero" className="sk-hero" aria-labelledby="hero-h1">
+      <div className="sk-hero__spacer" aria-hidden="true" />
 
-      <section id="hero" className="lp-hero" aria-labelledby="hero-heading">
-        <div className="lp-hero__text">
-          <h1 className="lp-hero__headline" id="hero-heading">
-            <em>Penya</em> through<br />traffic.
+      <div className="sk-hero__body">
+        {/* Text column */}
+        <div>
+          <span className="sk-hero__eyebrow">Navigation for Nairobi</span>
+
+          <h1 className="sk-hero__h1" id="hero-h1">
+            Penya <em>through<br />traffic.</em>
           </h1>
-          <p className="lp-hero__sub">
-            Penya compares live routes using real Nairobi traffic data and
-            guides you turn by turn — so you spend less time stuck and more
-            time moving.
+
+          <p className="sk-hero__sub">
+            Live traffic data. Turn-by-turn voice guidance. Alternative routes
+            compared in real time — built for drivers in Nairobi.
           </p>
-          <a href="#app" className="lp-hero__cta" onClick={goToApp}>
-            <Navigation size={20} />
+
+          <ul className="sk-hero__features" aria-label="Key features">
+            <li className="sk-hero__feature">
+              <span className="sk-hero__feature-dot" aria-hidden="true" />
+              Compares routes using live Nairobi traffic
+            </li>
+            <li className="sk-hero__feature">
+              <span className="sk-hero__feature-dot" aria-hidden="true" />
+              Turn-by-turn voice instructions
+            </li>
+            <li className="sk-hero__feature">
+              <span className="sk-hero__feature-dot" aria-hidden="true" />
+              Reroutes automatically when traffic changes
+            </li>
+            <li className="sk-hero__feature">
+              <span className="sk-hero__feature-dot" aria-hidden="true" />
+              No account or app install needed
+            </li>
+          </ul>
+
+          <a href="#app" className="sk-hero__cta" onClick={goToApp}>
+            <Navigation size={18} aria-hidden="true" />
             Start navigating
           </a>
         </div>
-        <div className="lp-hero__art">
-          <RoadIllustration />
+
+        {/* Art column */}
+        <div className="sk-hero__art" aria-hidden="true">
+          <div className="sk-hero__frames">
+            {/* Frame 1 — road-at-night illustration */}
+            <div className="sk-hero__frame sk-hero__frame--1">
+              <RoadSVG />
+            </div>
+            {/* Frame 2 — city-at-night illustration */}
+            <div className="sk-hero__frame sk-hero__frame--2">
+              <CityNightSVG />
+            </div>
+            {/* Floating stat card */}
+            <div className="sk-hero__card">
+              <div className="sk-hero__card-icon">
+                <Navigation size={20} />
+              </div>
+              <div>
+                <div className="sk-hero__card-stat">Free</div>
+                <div className="sk-hero__card-label">No account needed</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Dot grids */}
+          <div className="sk-decor-dots sk-decor-dots--white" />
+          <div className="sk-decor-dots sk-decor-dots--yellow" />
+          <div className="sk-decor-dots sk-decor-dots--green" />
+
+          {/* Blobs */}
+          <div className="sk-decor-blob sk-decor-blob--a" />
+          <div className="sk-decor-blob sk-decor-blob--b" />
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 
-/* ── About ──────────────────────────────────────────────────────────────── */
+/* ── Wave transition ─────────────────────────────────────────────────────── */
+
+function Wave() {
+  return (
+    <div className="sk-wave" aria-hidden="true">
+      <svg viewBox="0 0 1600 200" preserveAspectRatio="none">
+        <path
+          d="M0 0H1600V122C1320 153 1080 169 800 154C500 138 245 83 0 96V0Z"
+          fill="#000"
+        />
+      </svg>
+    </div>
+  );
+}
+
+/* ── About ───────────────────────────────────────────────────────────────── */
+
+interface ValueCardProps {
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+  delay?: number;
+}
+
+function ValueCard({ icon, title, text, delay = 0 }: ValueCardProps) {
+  return (
+    <div
+      className="sk-value-card reveal reveal--up"
+      style={{ "--delay": `${delay}ms` } as React.CSSProperties}
+    >
+      <div className="sk-value-card__icon" aria-hidden="true">{icon}</div>
+      <div className="sk-value-card__title">{title}</div>
+      <p className="sk-value-card__text">{text}</p>
+    </div>
+  );
+}
+
 function About() {
   return (
-    <>
-      <style>{`
-        .lp-about {
-          background: var(--c-green, #0B5D3B);
-          color: #fff;
-          padding: clamp(48px, 8vw, 88px) 24px;
-        }
-        .lp-about__inner {
-          max-width: 760px;
-          margin: 0 auto;
-        }
-        .lp-about__label {
-          font-size: 0.8rem;
-          font-weight: 800;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          color: #FFD23F;
-          margin-bottom: 16px;
-        }
-        .lp-about__heading {
-          font-size: clamp(1.6rem, 4vw, 2.4rem);
-          font-weight: 800;
-          line-height: 1.15;
-          margin-bottom: 20px;
-          letter-spacing: -0.02em;
-        }
-        .lp-about__body {
-          font-size: clamp(1rem, 2.2vw, 1.1rem);
-          line-height: 1.65;
-          color: rgba(255,255,255,0.88);
-          max-width: 60ch;
-        }
-        .lp-about__body p + p { margin-top: 14px; }
-      `}</style>
+    <section id="about" className="sk-about" aria-labelledby="about-h2">
+      <div className="sk-about__dot-grid" aria-hidden="true" />
 
-      <section id="about" className="lp-about" aria-labelledby="about-heading">
-        <div className="lp-about__inner">
-          <div className="lp-about__label" aria-hidden="true">About</div>
-          <h2 className="lp-about__heading" id="about-heading">
+      <div className="sk-about__inner">
+        {/* Text column */}
+        <div>
+          <span className="sk-about__kicker reveal reveal--left">About Penya</span>
+          <h2 className="sk-about__h2 reveal reveal--left" id="about-h2"
+            style={{ "--delay": "80ms" } as React.CSSProperties}>
             Built for Nairobi drivers.
           </h2>
-          <div className="lp-about__body">
+          <div className="sk-about__body reveal reveal--left"
+            style={{ "--delay": "160ms" } as React.CSSProperties}>
             <p>
-              Penya is a free, browser-based navigation tool made for people
-              who drive in Nairobi. It uses live traffic data to compare
-              alternative routes, picks the fastest one, and walks you through
-              each turn with voice instructions.
+              Penya is a free, browser-based navigation tool made for people who
+              drive in Nairobi. It uses live traffic data to compare alternative
+              routes, picks the fastest one, and walks you through each turn with
+              voice instructions.
             </p>
             <p>
-              No account needed. No app to install. Open it in any modern
-              browser, enter your destination, and go.
+              No account needed. No app to install. Open it in any modern browser,
+              enter your destination, and go.
             </p>
           </div>
         </div>
-      </section>
-    </>
+
+        {/* Value cards */}
+        <div className="sk-about__values">
+          <ValueCard icon={<Zap size={20} />}    title="Live traffic"   text="Routes use real-time Nairobi traffic data, not estimates."  delay={0}   />
+          <ValueCard icon={<Route size={20} />}   title="Alternatives"   text="See every available route at once, ranked by travel time."  delay={80}  />
+          <ValueCard icon={<Clock size={20} />}   title="Rerouting"      text="If traffic changes mid-journey, Penya finds a faster path." delay={160} />
+          <ValueCard icon={<Shield size={20} />}  title="No account"     text="Open the browser and start — nothing to sign up for."       delay={240} />
+          <ValueCard icon={<MapPin size={20} />}  title="Nairobi-first"  text="Region-restricted to Kenya for faster, relevant results."   delay={320} />
+          <ValueCard icon={<Navigation size={20} />} title="Voice guidance" text="Spoken turn instructions so your eyes stay on the road."  delay={400} />
+        </div>
+      </div>
+    </section>
   );
 }
 
-/* ── How it works ───────────────────────────────────────────────────────── */
+/* ── How it works ─────────────────────────────────────────────────────────── */
+
 interface StepProps {
   number: string;
   icon: React.ReactNode;
   heading: string;
   body: string;
+  delay?: number;
 }
 
-function Step({ number, icon, heading, body }: StepProps) {
+function Step({ number, icon, heading, body, delay = 0 }: StepProps) {
   return (
-    <div className="lp-step">
-      <div className="lp-step__icon" aria-hidden="true">{icon}</div>
-      <div className="lp-step__num" aria-hidden="true">{number}</div>
-      <h3 className="lp-step__heading">{heading}</h3>
-      <p className="lp-step__body">{body}</p>
+    <div
+      className="sk-step reveal reveal--up"
+      style={{ "--delay": `${delay}ms` } as React.CSSProperties}
+    >
+      <div className="sk-step__num" aria-hidden="true">{number}</div>
+      <div className="sk-step__icon" aria-hidden="true">{icon}</div>
+      <h3 className="sk-step__heading">{heading}</h3>
+      <p className="sk-step__body">{body}</p>
     </div>
   );
 }
 
 function HowItWorks() {
   return (
-    <>
-      <style>{`
-        .lp-hiw {
-          background: var(--bg-page, #F5F7F5);
-          padding: clamp(48px, 8vw, 88px) 24px;
-        }
-        .lp-hiw__inner { max-width: 1100px; margin: 0 auto; }
-        .lp-hiw__label {
-          font-size: 0.8rem;
-          font-weight: 800;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          color: var(--c-green, #0B5D3B);
-          margin-bottom: 16px;
-        }
-        .lp-hiw__heading {
-          font-size: clamp(1.6rem, 4vw, 2.4rem);
-          font-weight: 800;
-          letter-spacing: -0.02em;
-          line-height: 1.15;
-          margin-bottom: 40px;
-          color: var(--text-primary);
-        }
-        .lp-hiw__steps {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 24px;
-        }
-        @media (min-width: 600px) {
-          .lp-hiw__steps { grid-template-columns: repeat(3, 1fr); }
-        }
-        .lp-step {
-          background: var(--bg-surface, #fff);
-          border-radius: 16px;
-          padding: 28px 24px;
-          position: relative;
-          box-shadow: 0 2px 12px rgba(16,35,26,0.07);
-        }
-        .lp-step__icon {
-          width: 48px;
-          height: 48px;
-          background: var(--c-green-lt, #EEF7F2);
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: var(--c-green, #0B5D3B);
-          margin-bottom: 16px;
-        }
-        .lp-step__num {
-          position: absolute;
-          top: 20px;
-          right: 20px;
-          font-size: 2.5rem;
-          font-weight: 800;
-          color: var(--border, #E8EFEB);
-          line-height: 1;
-          pointer-events: none;
-        }
-        .lp-step__heading {
-          font-size: 1.1rem;
-          font-weight: 800;
-          color: var(--text-primary);
-          margin-bottom: 8px;
-        }
-        .lp-step__body {
-          font-size: 0.95rem;
-          color: var(--text-muted, #2E4A3A);
-          line-height: 1.6;
-        }
-      `}</style>
+    <section id="how-it-works" className="sk-hiw" aria-labelledby="hiw-h2">
+      <div className="sk-hiw__inner">
+        <span className="sk-hiw__eyebrow reveal reveal--fade">How it works</span>
+        <h2 className="sk-hiw__h2 reveal reveal--up" id="hiw-h2">Three steps to moving.</h2>
+        <div className="sk-hiw__h2-accent reveal reveal--fade"
+          style={{ "--delay": "100ms" } as React.CSSProperties} aria-hidden="true" />
 
-      <section id="how-it-works" className="lp-hiw" aria-labelledby="hiw-heading">
-        <div className="lp-hiw__inner">
-          <div className="lp-hiw__label" aria-hidden="true">How it works</div>
-          <h2 className="lp-hiw__heading" id="hiw-heading">Three steps to moving.</h2>
-          <div className="lp-hiw__steps">
-            <Step
-              number="1"
-              icon={<MapPin size={22} />}
-              heading="Enter your destination"
-              body="Type any address or place in Nairobi. Penya uses your current location as the starting point, or you can set one manually."
-            />
-            <Step
-              number="2"
-              icon={<Route size={22} />}
-              heading="Pick the best route"
-              body="Penya fetches live traffic conditions and shows you available routes with their current travel time and any delays."
-            />
-            <Step
-              number="3"
-              icon={<Navigation size={22} />}
-              heading="Start driving"
-              body="Follow turn-by-turn voice instructions. Penya watches traffic and reroutes automatically if a faster path opens up."
-            />
-          </div>
+        <div className="sk-hiw__steps">
+          <Step number="1" icon={<MapPin size={20} />}      delay={0}
+            heading="Enter your destination"
+            body="Type any address or place in Nairobi. Penya uses your current location as the starting point, or you can set one manually." />
+          <Step number="2" icon={<Route size={20} />}       delay={100}
+            heading="Pick the best route"
+            body="Penya fetches live traffic conditions and shows you available routes with their current travel time and any delays." />
+          <Step number="3" icon={<Navigation size={20} />}  delay={200}
+            heading="Start driving"
+            body="Follow turn-by-turn voice instructions. Penya watches traffic and reroutes automatically if a faster path opens up." />
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 
-/* ── Footer ─────────────────────────────────────────────────────────────── */
+/* ── Footer ──────────────────────────────────────────────────────────────── */
+
 function Footer() {
-  return (
-    <>
-      <style>{`
-        .lp-footer {
-          background: var(--c-ink, #10231A);
-          color: rgba(255,255,255,0.75);
-          padding: clamp(40px, 6vw, 64px) 24px;
-        }
-        .lp-footer__inner {
-          max-width: 1100px;
-          margin: 0 auto;
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 36px;
-        }
-        @media (min-width: 600px) {
-          .lp-footer__inner { grid-template-columns: 1fr 1fr; align-items: start; }
-        }
-        .lp-footer__brand {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          color: #fff;
-          font-weight: 800;
-          font-size: 1.15rem;
-          text-decoration: none;
-          margin-bottom: 10px;
-        }
-        .lp-footer__slogan {
-          font-size: 0.9rem;
-          color: rgba(255,255,255,0.55);
-          font-style: italic;
-        }
-        .lp-footer__links {
-          list-style: none;
-          margin: 0;
-          padding: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .lp-footer__links a {
-          color: rgba(255,255,255,0.65);
-          text-decoration: none;
-          font-size: 0.9rem;
-          font-weight: 600;
-          transition: color 0.15s;
-        }
-        .lp-footer__links a:hover { color: #FFD23F; }
-        .lp-footer__bottom {
-          max-width: 1100px;
-          margin: 32px auto 0;
-          border-top: 1px solid rgba(255,255,255,0.1);
-          padding-top: 20px;
-          font-size: 0.82rem;
-          color: rgba(255,255,255,0.4);
-        }
-      `}</style>
+  const divRef = useRef<HTMLDivElement>(null);
 
-      <footer className="lp-footer" aria-label="Site footer">
-        <div className="lp-footer__inner">
-          <div>
-            <a href="/" className="lp-footer__brand" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-              <Logo size={28} />
-              Penya
-            </a>
-            <p className="lp-footer__slogan">Penya through traffic.</p>
-          </div>
-          <nav aria-label="Footer navigation">
-            <ul className="lp-footer__links" role="list">
-              <li><a href="#hero"         onClick={(e) => { e.preventDefault(); scrollTo("hero"); }}>Home</a></li>
-              <li><a href="#about"        onClick={(e) => { e.preventDefault(); scrollTo("about"); }}>About</a></li>
-              <li><a href="#how-it-works" onClick={(e) => { e.preventDefault(); scrollTo("how-it-works"); }}>How it works</a></li>
-              <li><a href="#app" onClick={goToApp}>Start navigating</a></li>
-            </ul>
-          </nav>
+  // The footer divider uses a special scaleX scroll-reveal handled by the
+  // global IntersectionObserver in useScrollReveal().
+  return (
+    <footer className="sk-footer" aria-label="Site footer">
+      <div className="sk-footer__inner">
+        {/* Brand column */}
+        <div>
+          <a href="/"
+            className="sk-footer__brand reveal reveal--left"
+            onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            <Logo size={28} />
+            Penya
+          </a>
+          <p className="sk-footer__slogan reveal reveal--left"
+            style={{ "--delay": "80ms" } as React.CSSProperties}>
+            Penya through traffic.
+          </p>
         </div>
-        <div className="lp-footer__bottom">
-          Built and maintained by Apex Technologies
-        </div>
-      </footer>
-    </>
+
+        {/* Nav column */}
+        <nav aria-label="Footer navigation" className="reveal reveal--right">
+          <div className="sk-footer__nav-heading">Navigation</div>
+          <ul className="sk-footer__links" role="list">
+            <li><a href="#hero"          className="sk-footer__link" onClick={(e) => { e.preventDefault(); scrollToId("hero"); }}>Home</a></li>
+            <li><a href="#about"         className="sk-footer__link" onClick={(e) => { e.preventDefault(); scrollToId("about"); }}>About</a></li>
+            <li><a href="#how-it-works"  className="sk-footer__link" onClick={(e) => { e.preventDefault(); scrollToId("how-it-works"); }}>How it works</a></li>
+            <li><a href="#app"           className="sk-footer__link" onClick={goToApp}>Start navigating</a></li>
+          </ul>
+        </nav>
+      </div>
+
+      {/* Animated divider */}
+      <div className="sk-footer__divider" ref={divRef}>
+        <div className="sk-footer__divider-line reveal" />
+      </div>
+
+      <p className="sk-footer__copy reveal reveal--fade"
+        style={{ "--delay": "120ms" } as React.CSSProperties}>
+        Built and maintained by Apex Technologies
+      </p>
+    </footer>
   );
 }
 
-/* ── Page ───────────────────────────────────────────────────────────────── */
+/* ── Page ────────────────────────────────────────────────────────────────── */
+
 export default function LandingPage() {
+  useScrollReveal();
+
   return (
     <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
       <Navbar />
       <main style={{ flex: 1 }}>
         <Hero />
+        <Wave />
         <About />
         <HowItWorks />
       </main>

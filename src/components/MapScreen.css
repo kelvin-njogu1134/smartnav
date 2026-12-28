@@ -1,16 +1,23 @@
 /*
- * Penya map-screen styles.
+ * MapScreen.css — Penya app-screen styles, Sokora UI design system.
+ *
+ * Design values come from src/tokens.css custom properties where possible.
+ * Hard-coded values are taken verbatim from the Sokora prompt spec.
  *
  * Layout layers (z-index order, low→high):
- *   pn-map (0)  →  pn-side-panel / pn-sheet-mobile / pn-search-wrapper (10-11)
- *   →  pn-top-mobile (12)  →  Splash (1000)  →  ArrivalScreen (200)
+ *   pn-map (0)
+ *   → pn-side-panel / pn-sheet-mobile / pn-search-wrapper (10–11)
+ *   → pn-top-mobile (12)
+ *   → ArrivalScreen (200)
+ *   → Splash (1000)
  *
- * Google attribution lives on the map canvas. The sheet and panel are
- * sized and padded so they never cover it.
+ * Google attribution lives on the map canvas; sheets and panels are
+ * sized so they never cover it.
  */
 
 /* ══════════════════════════════════════════════════════════════════════════
-   PLACE INPUT  (shared autocomplete text field + dropdown)
+   PLACE INPUT  (autocomplete text field + suggestion dropdown)
+   Sokora auth-field style on a light surface.
 ══════════════════════════════════════════════════════════════════════════ */
 
 .pi-wrap {
@@ -20,55 +27,50 @@
 
 .pi-input {
   width: 100%;
-  height: 48px;
+  min-height: 48px;
   padding: 0 40px 0 14px;
-  font-family: 'Overpass', system-ui, sans-serif;
-  font-size: 0.95rem;
+  font-family: 'Overpass', "Segoe UI", system-ui, sans-serif;
+  font-size: 0.875rem;      /* 14px — Sokora auth field */
   font-weight: 400;
-  color: var(--text-primary);
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  border-radius: 10px;
+  color: #111827;           /* --sk-nav-ink */
+  background: #fff;
+  border: 1px solid #e2e8f0; /* --border-lt */
+  border-radius: 11px;       /* Sokora auth inputs */
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
   box-sizing: border-box;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 .pi-input:focus {
-  border-color: var(--c-green);
-  box-shadow: 0 0 0 3px rgba(11, 93, 59, 0.15);
+  border-color: #FFD23F;
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.22);
 }
-.pi-input::placeholder { color: var(--text-muted); }
+.pi-input::placeholder { color: #94a3b8; }  /* Sokora placeholder */
 
-/* Loading spinner inside the input */
+/* Spinner inside the input */
 .pi-spinner {
   position: absolute;
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--border);
-  border-top-color: var(--c-green);
+  width: 16px; height: 16px;
+  border: 2px solid #e2e8f0;
+  border-top-color: #FFD23F;
   border-radius: 50%;
   animation: pi-spin 0.65s linear infinite;
   pointer-events: none;
 }
 @keyframes pi-spin { to { transform: translateY(-50%) rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .pi-spinner { animation: none; opacity: 0.4; }
-}
 
 /* Dropdown */
 .pi-dropdown {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  left: 0; right: 0;
   z-index: 200;
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(16, 35, 26, 0.18);
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;          /* Sokora mega-menu radius */
+  box-shadow: 0 22px 65px rgb(15 23 42 / 18%), 0 4px 12px rgb(15 23 42 / 8%);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -79,32 +81,33 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 11px 14px;
+  padding: 10px 14px;
   background: none;
   border: none;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid #f1f5f9;
   width: 100%;
   text-align: left;
   cursor: pointer;
   font-family: inherit;
-  transition: background 0.1s;
   min-height: 48px;
+  transition: background 0.1s;
 }
 .pi-suggestion:last-of-type { border-bottom: none; }
-.pi-suggestion:hover, .pi-suggestion:focus { background: var(--c-green-lt); outline: none; }
+.pi-suggestion:hover,
+.pi-suggestion:focus         { background: #fff1f4; outline: none; }
 
 .pi-suggestion__main {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: #111827;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
 }
 .pi-suggestion__secondary {
-  font-size: 0.78rem;
-  color: var(--text-muted);
+  font-size: 0.75rem;
+  color: #64748b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -117,40 +120,50 @@
   justify-content: flex-end;
   align-items: center;
   padding: 6px 12px;
-  background: var(--bg-surface);
+  background: #fff;
 }
 
-/* Confirmed hint (small text below input after a selection) */
+/* Confirmed hint */
 .pi-confirmed-hint {
   font-size: 0.75rem;
-  color: var(--c-green);
-  font-weight: 600;
+  color: #be123c;
+  font-weight: 650;
   padding: 3px 2px 0;
 }
 
-/* ── Tap-to-set-destination confirm strip ───────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .pi-spinner { animation: none; opacity: 0.4; }
+  .pi-suggestion { transition: none; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   TAP-TO-SET CONFIRM STRIP
+══════════════════════════════════════════════════════════════════════════ */
 
 .pn-tap-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
-  background: var(--c-green-lt);
+  padding: 11px 13px;
+  background: rgba(255, 210, 63, 0.1);
+  border: 1px solid rgba(255, 210, 63, 0.35);
   border-radius: 10px;
-  font-size: 0.88rem;
+  font-size: 0.875rem;
 }
 .pn-tap-confirm__label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
-  color: var(--c-green);
+  font-weight: 650;
+  color: #0b1220;
 }
 .pn-tap-confirm__actions {
   display: flex;
   gap: 8px;
   align-items: center;
 }
+
 
 /* ══════════════════════════════════════════════════════════════════════════
    APP SHELL
@@ -161,284 +174,33 @@
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  font-family: 'Overpass', system-ui, sans-serif;
-  color: var(--text-primary);
+  font-family: 'Overpass', "Segoe UI", system-ui, sans-serif;
+  color: #111827;
   display: flex;
   flex-direction: column;
 }
 
-/* Map fills the entire shell, behind all UI */
 .pn-map {
   position: absolute;
   inset: 0;
-  /* Extend under the notch and home-indicator cutouts */
   top:    calc(-1 * env(safe-area-inset-top,    0px));
   bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
 }
 
 
 /* ══════════════════════════════════════════════════════════════════════════
-   DESKTOP SIDE PANEL  (≥ 768 px)
-══════════════════════════════════════════════════════════════════════════ */
-
-@media (min-width: 768px) {
-  .pn-side-panel {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 360px;
-    height: 100%;
-    background: var(--bg-surface);
-    box-shadow: 4px 0 24px rgba(16, 35, 26, 0.14);
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-    /*
-     * Top padding reserves space for the .pn-search-wrapper that is
-     * absolutely positioned over the top of this panel.
-     * ~176px = 16px top gap + safe-area + card height (~140px).
-     */
-    padding:
-      calc(176px + env(safe-area-inset-top, 0px))
-      16px
-      calc(16px  + env(safe-area-inset-bottom, 0px));
-    gap: 12px;
-  }
-
-  /* Shift map right so the panel doesn't cover any of it */
-  .pn-map {
-    left: 360px;
-  }
-
-  /* Mobile-only layers hidden on desktop */
-  .pn-top-mobile,
-  .pn-sheet-mobile {
-    display: none !important;
-  }
-}
-
-/* Hide the desktop panel on mobile */
-@media (max-width: 767px) {
-  .pn-side-panel { display: none; }
-}
-
-
-/* ══════════════════════════════════════════════════════════════════════════
-   SEARCH CARD WRAPPER
-   Single SearchCard instance; CSS repositions it per breakpoint.
-══════════════════════════════════════════════════════════════════════════ */
-
-/* Mobile: floating overlay above the map */
-.pn-search-wrapper {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 11;
-  padding:
-    calc(10px + env(safe-area-inset-top,   0px))
-    12px
-    0;
-  max-width: 520px;
-  margin: 0 auto;
-  /* Only card itself should capture pointer events */
-  pointer-events: none;
-}
-.pn-search-wrapper > * {
-  pointer-events: auto;
-}
-
-/* Desktop: pin to the top of the side-panel column */
-@media (min-width: 768px) {
-  .pn-search-wrapper {
-    right:  auto;
-    width:  360px;
-    max-width: 360px;
-    margin: 0;
-    padding:
-      calc(16px + env(safe-area-inset-top, 0px))
-      16px
-      0;
-    z-index: 11;
-  }
-}
-
-
-/* ══════════════════════════════════════════════════════════════════════════
-   MOBILE: FLOATING TOP LAYER  (turn banner while driving)
-══════════════════════════════════════════════════════════════════════════ */
-
-.pn-top-mobile {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 12;
-  padding:
-    calc(10px + env(safe-area-inset-top, 0px))
-    12px
-    0;
-  max-width: 520px;
-  margin: 0 auto;
-  pointer-events: none;
-}
-.pn-top-mobile > * {
-  pointer-events: auto;
-}
-
-
-/* ══════════════════════════════════════════════════════════════════════════
-   MOBILE: BOTTOM SHEET
-══════════════════════════════════════════════════════════════════════════ */
-
-.pn-sheet-mobile {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  background: var(--bg-surface);
-  border-radius: 20px 20px 0 0;
-  box-shadow: 0 -6px 24px rgba(16, 35, 26, 0.14);
-  /*
-   * Bottom padding = safe-area + 48px.
-   * Google attribution renders ~32px above the bottom edge;
-   * 48px gives it 16px of breathing room.
-   */
-  padding:
-    8px                                           /* handle area */
-    16px
-    calc(48px + env(safe-area-inset-bottom, 0px));
-  max-height: 46dvh;
-  overflow-y: auto;
-  max-width: 520px;
-  margin: 0 auto;
-}
-
-/* Drag handle */
-.pn-sheet-mobile::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 4px;
-  background: var(--border);
-  border-radius: 2px;
-  margin: 0 auto 12px;
-}
-
-
-/* ══════════════════════════════════════════════════════════════════════════
-   SEARCH CARD
-══════════════════════════════════════════════════════════════════════════ */
-
-.pn-search-card {
-  background: var(--bg-surface);
-  border-radius: 16px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 4px 20px rgba(16, 35, 26, 0.18);
-}
-
-/* Google's web component needs explicit width to render correctly */
-.pn-search-card gmp-place-autocomplete {
-  width: 100%;
-  color-scheme: light;
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.pn-search-card__divider {
-  height: 1px;
-  background: var(--border);
-  margin: 0 4px;
-}
-
-/* "Use my location" button */
-.pn-loc-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--c-green-lt);
-  color: var(--c-green);
-  border: none;
-  border-radius: 10px;
-  padding: 0 14px;
-  min-height: 48px;
-  width: 100%;
-  text-align: left;
-  font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.pn-loc-btn:hover    { background: color-mix(in srgb, var(--c-green) 15%, var(--c-green-lt)); }
-.pn-loc-btn:active   { background: color-mix(in srgb, var(--c-green) 25%, var(--c-green-lt)); }
-.pn-loc-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-
-/* ══════════════════════════════════════════════════════════════════════════
-   ERROR / STATUS BANNERS
-   Uses the --bg-error / --bg-warn / --bg-info tokens that are dark-mode
-   aware (defined in index.css).
-══════════════════════════════════════════════════════════════════════════ */
-
-.pn-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: var(--bg-error);
-  border: 1.5px solid var(--border-error);
-  border-radius: 12px;
-  padding: 12px 14px;
-  font-size: 0.88rem;
-  line-height: 1.5;
-  color: var(--text-primary);
-}
-.pn-error--warn {
-  background: var(--bg-warn);
-  border-color: var(--border-warn);
-}
-.pn-error--info {
-  background: var(--bg-info);
-  border-color: var(--border-info);
-  color: var(--text-muted);
-}
-
-.pn-error__icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--c-red);
-}
-.pn-error--warn .pn-error__icon { color: var(--icon-warn); }
-.pn-error--info .pn-error__icon { color: var(--c-green); }
-
-.pn-error__body strong {
-  display: block;
-  font-weight: 700;
-  margin-bottom: 2px;
-}
-.pn-error__body a {
-  color: var(--c-green);
-  font-weight: 600;
-  text-underline-offset: 2px;
-}
-
-
-/* ══════════════════════════════════════════════════════════════════════════
-   TAB BAR
+   TAB BAR  — Sokora portal bottom-nav pattern on mobile, top bar on app
 ══════════════════════════════════════════════════════════════════════════ */
 
 .pn-tab-bar {
   position: relative;
   z-index: 20;
   display: flex;
-  background: var(--bg-surface);
-  border-bottom: 1.5px solid var(--border);
-  /* Respect notch at top */
+  background: rgb(255 255 255 / 94%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
   padding-top: env(safe-area-inset-top, 0px);
   flex-shrink: 0;
 }
@@ -451,36 +213,31 @@
   gap: 7px;
   background: none;
   border: none;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   padding: 12px 8px;
   min-height: 52px;
   font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: 0.75rem;        /* Sokora portal bottom-nav font size */
+  font-weight: 650;
+  color: #64748b;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
-.pn-tab:hover { color: var(--text-primary); }
-.pn-tab--active {
-  color: var(--c-green);
-  border-bottom-color: var(--c-green);
+.pn-tab:hover    { color: #111827; }
+.pn-tab--active  {
+  color: #be123c;            /* Sokora portal active nav colour */
+  border-bottom-color: #FFD23F;
+  font-weight: 750;
 }
 
-/* ── Tab content panels ── */
 .pn-tab-content {
   position: relative;
   flex: 1;
   min-height: 0;
-  /* Full height minus the tab bar */
   height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
   overflow: hidden;
 }
-
-/* When driving the tab bar is hidden, so the content fills the whole shell */
-.pn-tab-content--fullscreen {
-  height: 100dvh;
-}
+.pn-tab-content--fullscreen { height: 100dvh; }
 
 @media (prefers-reduced-motion: reduce) {
   .pn-tab { transition: none; }
@@ -488,15 +245,233 @@
 
 
 /* ══════════════════════════════════════════════════════════════════════════
+   DESKTOP SIDE PANEL  (≥ 768 px)
+   Sokora portal sidebar colours on a light surface.
+══════════════════════════════════════════════════════════════════════════ */
+
+@media (min-width: 768px) {
+  .pn-side-panel {
+    position: absolute;
+    top: 0; left: 0;
+    width: 360px;
+    height: 100%;
+    background: #fff;
+    border-right: 1px solid #e2e8f0;
+    box-shadow: 4px 0 24px rgb(15 23 42 / 8%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding:
+      calc(176px + env(safe-area-inset-top, 0px))
+      16px
+      calc(16px  + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+  .pn-map  { left: 360px; }
+  .pn-top-mobile,
+  .pn-sheet-mobile { display: none !important; }
+}
+
+@media (max-width: 767px) {
+  .pn-side-panel { display: none; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SEARCH CARD WRAPPER
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-search-wrapper {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 11;
+  padding:
+    calc(10px + env(safe-area-inset-top, 0px))
+    12px
+    0;
+  max-width: 520px;
+  margin: 0 auto;
+  pointer-events: none;
+}
+.pn-search-wrapper > * { pointer-events: auto; }
+
+@media (min-width: 768px) {
+  .pn-search-wrapper {
+    right: auto;
+    width: 360px;
+    max-width: 360px;
+    margin: 0;
+    padding:
+      calc(16px + env(safe-area-inset-top, 0px))
+      16px
+      0;
+    z-index: 11;
+  }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MOBILE FLOATING TOP LAYER  (turn banner while driving)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-top-mobile {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 12;
+  padding:
+    calc(10px + env(safe-area-inset-top, 0px))
+    12px
+    0;
+  max-width: 520px;
+  margin: 0 auto;
+  pointer-events: none;
+}
+.pn-top-mobile > * { pointer-events: auto; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MOBILE BOTTOM SHEET
+   Sokora POS cart bottom-sheet style.
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-sheet-mobile {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  z-index: 10;
+  background: #fff;
+  border-radius: 18px 18px 0 0;   /* Sokora mobile cart: 18px 18px 0 0 */
+  box-shadow: 0 -4px 20px rgb(15 23 42 / 8%);
+  padding:
+    8px
+    16px
+    calc(48px + env(safe-area-inset-bottom, 0px));
+  max-height: 46dvh;
+  overflow-y: auto;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+/* Drag handle */
+.pn-sheet-mobile::before {
+  content: '';
+  display: block;
+  width: 36px; height: 4px;
+  background: #e2e8f0;
+  border-radius: 2px;
+  margin: 0 auto 12px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SEARCH CARD
+   Sokora pricing / contact card style on a light surface.
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-search-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;             /* Sokora plan-card radius */
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 8px 25px rgb(15 23 42 / 7%);
+}
+
+.pn-search-card__divider {
+  height: 1px;
+  background: #f1f5f9;
+  margin: 0 2px;
+}
+
+/* "Use my location" — Sokora ghost button style */
+.pn-loc-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 0 14px;
+  min-height: 48px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.pn-loc-btn:hover    { background: #e2e8f0; border-color: #cbd5e1; }
+.pn-loc-btn:active   { background: #cbd5e1; }
+.pn-loc-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ERROR / STATUS BANNERS
+   Sokora portal toast / POS toast style.
+══════════════════════════════════════════════════════════════════════════ */
+
+/* Error (red) — Sokora POS error toast */
+.pn-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--bg-error, #FFF4F4);
+  border: 1px solid var(--border-error, #fecaca);
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-size: 0.8125rem;      /* 13px — Sokora toast font */
+  line-height: 1.5;
+  color: #111827;
+}
+
+/* Warning (amber) — Sokora POS warning */
+.pn-error--warn {
+  background: var(--bg-warn, #FFFBEA);
+  border-color: var(--border-warn, #FFE58F);
+}
+
+/* Info (tinted) — neutral status */
+.pn-error--info {
+  background: var(--bg-info, #EEF7F2);
+  border-color: var(--border-info, #B3D9C8);
+  color: #334155;
+}
+
+.pn-error__icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #be123c;
+}
+.pn-error--warn .pn-error__icon { color: var(--icon-warn, #9A6200); }
+.pn-error--info .pn-error__icon { color: #0B5D3B; }
+
+.pn-error__body strong {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.pn-error__body a {
+  color: #be123c;
+  font-weight: 650;
+  text-underline-offset: 2px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
    TURN SIGN BANNER  (driving)
+   Sokora portal top-bar + dark panel combination.
 ══════════════════════════════════════════════════════════════════════════ */
 
 .pn-sign {
-  background: var(--c-green);
+  background: #0b1220;         /* Sokora --admin-navy */
   color: #fff;
-  border-radius: 16px;
-  border: 3px solid #fff;
-  box-shadow: 0 6px 24px rgba(16, 35, 26, 0.40);
+  border-radius: 15px;
+  border: 1px solid #172336;
+  box-shadow: 0 8px 25px rgb(15 23 42 / 22%);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -504,33 +479,31 @@
   min-height: 76px;
 }
 
-/* Yellow icon column */
 .pn-sign__icon {
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
+  width: 44px; height: 44px;
+  border-radius: 11px;
+  background: rgba(255, 210, 63, 0.14);  /* Sokora stat-icon bg tinted yellow */
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--c-yellow);
+  color: #FFD23F;
 }
 
-/* Large distance readout */
 .pn-sign__dist {
   font-size: 1.9rem;
   font-weight: 800;
   line-height: 1;
   display: block;
   color: #fff;
-  /* Minimum readable in direct sunlight */
+  letter-spacing: -0.04em;
   text-shadow: 0 1px 3px rgba(0,0,0,0.3);
 }
 
-/* Instruction text */
 .pn-sign__text {
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
+  color: #cbd5e1;              /* Sokora --text-dark-body */
   margin-top: 3px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -538,10 +511,9 @@
   overflow: hidden;
 }
 
-/* Desktop panel variant: drop the floating-card treatment */
+/* Desktop panel: no floating shadow */
 .pn-sign--panel {
-  border: none;
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: none;
 }
 
@@ -557,73 +529,73 @@
   gap: 8px;
 }
 
-/* ── Primary CTA ── */
+/* ── Primary CTA button — Sokora plan-card CTA style ── */
 .pn-btn-primary {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--c-yellow);
-  color: var(--c-ink);
+  background: #FFD23F;
+  color: #0b1220;              /* Sokora: color: #0b1220 on pink CTA */
   font-family: inherit;
-  font-size: 1rem;
-  font-weight: 800;
-  border: none;
-  border-radius: 12px;
+  font-size: 0.875rem;         /* 14px */
+  font-weight: 750;
+  border: 1px solid #FFD23F;
+  border-radius: 9px;          /* Sokora plan-card CTA */
   padding: 0 20px;
-  min-height: 52px;
+  min-height: 48px;
   width: 100%;
   cursor: pointer;
-  /* text-shadow helps sunlight legibility on the yellow button */
-  text-shadow: 0 1px 0 rgba(255,255,255,0.25);
-  transition: background 0.15s, transform 0.1s;
+  transition: filter 150ms ease, transform 100ms ease;
   margin-top: 8px;
 }
-.pn-btn-primary:hover    { background: var(--c-yellow-dk); }
+.pn-btn-primary:hover    { filter: brightness(1.08); }
 .pn-btn-primary:active   { transform: scale(0.98); }
 .pn-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
-/* ── Secondary ghost buttons ── */
+/* ── Secondary ghost button — Sokora filter chip / ghost style ── */
 .pn-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  border: 1.5px solid var(--border);
+  background: #fff;
+  color: #334155;
+  border: 1px solid #e2e8f0;
   font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  border-radius: 9px;
   padding: 0 16px;
   min-height: 48px;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
   white-space: nowrap;
 }
-.pn-btn:hover    { background: var(--c-green-lt); border-color: var(--c-green); }
+.pn-btn:hover    { background: #f1f5f9; border-color: #cbd5e1; }
 .pn-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Danger variant — End trip */
 .pn-btn--danger {
-  border-color: var(--c-red);
-  color: var(--c-red);
+  border-color: #fecdd3;
+  color: #be123c;
+  background: #fff;
 }
 .pn-btn--danger:hover {
-  background: var(--bg-error);
-  border-color: var(--c-red);
+  background: #fff1f2;
+  border-color: #fca5a5;
 }
 
 
 /* ══════════════════════════════════════════════════════════════════════════
    ROUTE CARDS
+   Sokora pricing plan card style.
 ══════════════════════════════════════════════════════════════════════════ */
 
 .pn-route-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   margin: 8px 0 0;
 }
 
@@ -634,34 +606,40 @@
   gap: 12px;
   width: 100%;
   text-align: left;
-  background: var(--bg-surface);
-  border: 2px solid var(--border);
-  border-radius: 14px;
-  padding: 14px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;         /* Sokora pricing plan card */
+  padding: 16px;
   font-family: inherit;
-  font-size: 0.9rem;
-  color: var(--text-primary);
+  font-size: 0.875rem;
+  color: #111827;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-  min-height: 72px; /* generous touch target */
+  min-height: 72px;
+  box-shadow: 0 8px 25px rgb(15 23 42 / 5%);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
-.pn-route-card:hover               { border-color: var(--c-green); }
+.pn-route-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 10%);
+  transform: translateY(-2px);
+}
 .pn-route-card[aria-pressed="true"] {
-  border-color: var(--c-green);
-  background: var(--c-green-lt);
+  border: 2px solid #FFD23F;
+  padding: 15px;               /* compensate for extra border */
+  background: #fffbea;
 }
 
-/* "Fastest" pill */
+/* "Fastest" pill — Sokora badge style */
 .pn-route-card__fastest {
   display: inline-block;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.09em;
+  font-size: 0.625rem;         /* 10px */
+  font-weight: 750;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--c-green);
-  background: var(--c-green-lt);
-  border-radius: 6px;
-  padding: 2px 7px;
+  color: #881337;              /* Sokora badge text */
+  background: #fff1f4;         /* Sokora badge bg */
+  border-radius: 999px;
+  padding: 3px 8px;
   margin-bottom: 5px;
 }
 
@@ -669,34 +647,33 @@
   font-size: 1.75rem;
   font-weight: 800;
   line-height: 1;
-  color: var(--c-ink);
-}
-@media (prefers-color-scheme: dark) {
-  .pn-route-card__time { color: var(--text-primary); }
+  color: #0f172a;
+  letter-spacing: -0.04em;
 }
 
 .pn-route-card__meta {
-  font-size: 0.82rem;
-  color: var(--text-muted);
+  font-size: 0.8125rem;
+  color: #475569;
   margin-top: 3px;
 }
 
 .pn-route-card__right {
   text-align: right;
   flex-shrink: 0;
-  font-size: 0.85rem;
-  color: var(--text-muted);
+  font-size: 0.8125rem;
+  color: #64748b;
   line-height: 1.5;
 }
 
 .pn-route-card__delay {
-  color: var(--c-red);
+  color: #be123c;
   font-weight: 700;
 }
 
 
 /* ══════════════════════════════════════════════════════════════════════════
    ETA BAR  (while driving)
+   Sokora portal stat card number style.
 ══════════════════════════════════════════════════════════════════════════ */
 
 .pn-eta {
@@ -707,15 +684,16 @@
 }
 
 .pn-eta__time {
-  font-size: 2.2rem;
+  font-size: 2rem;
   font-weight: 800;
   line-height: 1;
-  color: var(--text-primary);
+  color: #0f172a;
+  letter-spacing: -0.04em;    /* Sokora portal stat number */
 }
 
 .pn-eta__detail {
-  font-size: 0.85rem;
-  color: var(--text-muted);
+  font-size: 0.8125rem;
+  color: #64748b;
   line-height: 1.4;
 }
 
@@ -725,8 +703,7 @@
 ══════════════════════════════════════════════════════════════════════════ */
 
 .pn-me {
-  width: 0;
-  height: 0;
+  width: 0; height: 0;
   border-left:   10px solid transparent;
   border-right:  10px solid transparent;
   border-bottom: 26px solid #1a73e8;
@@ -741,9 +718,40 @@
 
 .pn-legal {
   font-size: 0.75rem;
-  color: var(--text-muted);
+  color: #64748b;
   line-height: 1.55;
   padding-top: 6px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SPINNER  (Sokora auth spinner pattern)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-spinner {
+  display: inline-block;
+  width: 18px; height: 18px;
+  border: 2px solid #e2e8f0;
+  border-top-color: #FFD23F;
+  border-radius: 50%;
+  animation: pn-spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+@keyframes pn-spin { to { transform: rotate(360deg); } }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   FOCUS STYLES  (Sokora: 3px outline, offset 3px)
+══════════════════════════════════════════════════════════════════════════ */
+
+.pn-btn:focus-visible,
+.pn-btn-primary:focus-visible,
+.pn-loc-btn:focus-visible,
+.pn-route-card:focus-visible,
+.pn-tab:focus-visible,
+.pi-input:focus-visible {
+  outline: 3px solid #FFD23F;
+  outline-offset: 3px;
 }
 
 
@@ -755,7 +763,11 @@
   .pn-btn-primary,
   .pn-btn,
   .pn-loc-btn,
-  .pn-route-card {
+  .pn-route-card,
+  .pn-tab,
+  .pi-suggestion,
+  .pi-input {
     transition: none;
   }
+  .pn-spinner { animation: none; opacity: 0.5; }
 }
