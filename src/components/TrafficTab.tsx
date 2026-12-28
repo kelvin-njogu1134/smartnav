@@ -1,21 +1,17 @@
 /**
  * TrafficTab — live traffic map with route comparison.
  *
- * Uses the Google Maps JS API (already initialised by App.tsx via setOptions).
- * Shares VITE_MAPS_KEY; adds zero extra API surface beyond what the nav tab uses.
- *
- * Screens:
- *   "search"  — two autocomplete fields + "Show route" button
- *   "map"     — full-screen map (mobile: hides all chrome except back button)
- *
- * Alternative routes are shown as colour-coded polylines with floating
- * AdvancedMarkerElement labels showing traffic-adjusted travel time.
+ * Autocomplete: uses usePlaceAutocomplete (session tokens, debounce, cache).
+ * No PlaceAutocompleteElement web component.
+ * Tap-to-set-destination available for both fields; mandatory fallback when quota is hit.
  */
 
 /// <reference types="google.maps" />
 import { useEffect, useRef, useState, useCallback } from "react";
 import { importLibrary } from "@googlemaps/js-api-loader";
-import { LocateFixed, ArrowLeft, AlertTriangle, WifiOff, Ban, MapPinOff } from "lucide-react";
+import { LocateFixed, ArrowLeft, AlertTriangle, WifiOff, Ban, MapPinOff, MapPin } from "lucide-react";
+import PlaceInput from "./PlaceInput";
+import { usePlaceAutocomplete } from "../hooks/usePlaceAutocomplete";
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
@@ -42,16 +38,13 @@ function fmtDist(m: number) {
   return m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
 }
 
-/** Approximate midpoint along a polyline path (by index, not arc-length). */
 function midpoint(path: LL[]): LL {
-  const mid = path[Math.floor(path.length / 2)];
-  return mid ?? path[0];
+  return path[Math.floor(path.length / 2)] ?? path[0];
 }
 
-/** Classify an error string into a user-facing message + hint pair. */
 function classifyErr(err: unknown): { heading: string; hint: string; icon: React.ReactNode } {
-  const msg = String(err).toLowerCase();
-  if (msg.includes("quota") || msg.includes("exceeded"))
+  const msg = String((err as any)?.message ?? err).toLowerCase();
+  if (msg.includes("429") || msg.includes("quota") || msg.includes("exceeded") || msg.includes("resource_exhausted"))
     return { heading: "Daily request limit reached.", hint: "The free quota for this key has been used up. Try again after midnight (EAT).", icon: <Ban size={18} /> };
   if (msg.includes("invalidkey") || msg.includes("api key") || msg.includes("not authorized"))
     return { heading: "API key problem.", hint: "Check VITE_MAPS_KEY in your .env file.", icon: <Ban size={18} /> };
@@ -62,45 +55,56 @@ function classifyErr(err: unknown): { heading: string; hint: string; icon: React
   return { heading: "Could not load the map.", hint: "Check your API key and internet connection, then reload.", icon: <WifiOff size={18} /> };
 }
 
-/* ── Route colours ──────────────────────────────────────────────────────── */
-// Index 0 = selected (darkest green), 1+ = alternatives (grey-blue)
 const ROUTE_COLORS = ["#0B5D3B", "#5B8FA8", "#8A6BBE"];
 const ROUTE_WEIGHT = [8, 5, 5];
+
+/* ── Tap field: "from" or "to" or null ─────────────────────────────────── */
+type TapTarget = "from" | "to" | null;
 
 /* ── Component ──────────────────────────────────────────────────────────── */
 
 export default function TrafficTab() {
-  /* DOM refs */
-  const mapBox    = useRef<HTMLDivElement>(null);
-  const fromBoxEl = useRef<HTMLDivElement>(null);
-  const toBoxEl   = useRef<HTMLDivElement>(null);
+  const mapBox = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const routesRef   = useRef<RouteResult[]>([]);
+  const startMarker = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const endMarker   = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const tapMarker   = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
 
-  /* Google Maps refs */
-  const mapRef        = useRef<google.maps.Map | null>(null);
-  const trafficRef    = useRef<google.maps.TrafficLayer | null>(null);
-  const routesRef     = useRef<RouteResult[]>([]);
-  const startMarker   = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
-  const endMarker     = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
-
-  /* State */
   const [mapReady,   setMapReady]   = useState(false);
   const [screen,     setScreen]     = useState<"search" | "map">("search");
   const [from,       setFrom]       = useState<LL | null>(null);
   const [to,         setTo]         = useState<LL | null>(null);
-  const [fromLabel,  setFromLabel]  = useState("");
-  const [_toLabel,   setToLabel]    = useState("");
   const [busy,       setBusy]       = useState(false);
   const [locating,   setLocating]   = useState(false);
   const [error,      setError]      = useState<{ heading: string; hint: string; icon: React.ReactNode } | null>(null);
   const [picked,     setPicked]     = useState(0);
   const [routeInfos, setRouteInfos] = useState<{ durationMs: number; distanceM: number; staticMs: number }[]>([]);
 
-  /* ── Initialise map ───────────────────────────────────────────────────── */
+  // tap-to-set
+  const [tapTarget, setTapTarget] = useState<TapTarget>(null);
+  const [tapPoint,  setTapPoint]  = useState<LL | null>(null);
+  const [tapLabel,  setTapLabel]  = useState("");
+
+  /* ── Autocomplete hooks ───────────────────────────────────────────────── */
+  const fromAc = usePlaceAutocomplete({
+    onSelect: (loc, name) => { setFrom(loc); setFromConfirmed(name); setError(null); },
+  });
+  const toAc = usePlaceAutocomplete({
+    onSelect: (loc, name) => { setTo(loc); setToConfirmed(name); setError(null); },
+  });
+
+  // Confirmed display labels (separate from the hook's internal label for clarity)
+  const [fromConfirmed, setFromConfirmed] = useState("");
+  const [toConfirmed,   setToConfirmed]   = useState("");
+
+  const quotaHit = fromAc.quotaHit || toAc.quotaHit;
+
+  /* ── Map init ─────────────────────────────────────────────────────────── */
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const { Map, TrafficLayer, RenderingType } = await importLibrary("maps");
-      const { PlaceAutocompleteElement }         = await importLibrary("places");
       await importLibrary("marker");
 
       if (cancelled) return;
@@ -114,37 +118,46 @@ export default function TrafficTab() {
         gestureHandling: "greedy",
       });
 
-      trafficRef.current = new TrafficLayer();
-      trafficRef.current.setMap(mapRef.current);
-
+      new TrafficLayer().setMap(mapRef.current);
       setMapReady(true);
 
-      /* Wire up autocomplete inputs */
-      const wire = (
-        box: HTMLDivElement,
-        placeholder: string,
-        onSelect: (loc: LL, label: string) => void
-      ) => {
-        const input = new PlaceAutocompleteElement({ includedRegionCodes: ["ke"] });
-        input.setAttribute("placeholder", placeholder);
-        input.addEventListener("gmp-select", async (e: any) => {
-          const place = e.placePrediction.toPlace();
-          await place.fetchFields({ fields: ["location", "displayName"] });
-          onSelect(ll(place.location), place.displayName ?? "");
-          setError(null);
-        });
-        box.replaceChildren(input);
-      };
-
-      wire(fromBoxEl.current!, "Starting point", (loc, label) => { setFrom(loc); setFromLabel(label); });
-      wire(toBoxEl.current!,   "Destination",    (loc, label) => { setTo(loc);   setToLabel(label);   });
+      // Map tap — sets whichever field is in tap mode
+      mapRef.current.addListener("click", (e: google.maps.MapMouseEvent) => {
+        if (!e.latLng) return;
+        const pt = e.latLng.toJSON();
+        setTapPoint(pt);
+        setTapLabel(`${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)}`);
+        // If no tap target is active yet, default to "to"
+        setTapTarget((prev) => prev ?? "to");
+      });
     })().catch((err) => {
       if (!cancelled) setError(classifyErr(err));
     });
     return () => { cancelled = true; };
   }, []);
 
-  /* ── Clear route overlays ─────────────────────────────────────────────── */
+  /* ── Manage preview marker while tapping ─────────────────────────────── */
+  useEffect(() => {
+    if (!mapRef.current) return;
+    if (tapMarker.current) { tapMarker.current.map = null; tapMarker.current = null; }
+    if (!tapPoint || !tapTarget) return;
+
+    importLibrary("marker").then(({ AdvancedMarkerElement }: any) => {
+      const el = document.createElement("div");
+      el.style.cssText = `
+        width:28px;height:28px;border-radius:50%;
+        background:${tapTarget === "from" ? "#0B5D3B" : "#D93025"};
+        border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4);
+      `;
+      tapMarker.current = new AdvancedMarkerElement({
+        map: mapRef.current,
+        position: tapPoint,
+        content: el,
+      });
+    });
+  }, [tapPoint, tapTarget]);
+
+  /* ── Clear routes ─────────────────────────────────────────────────────── */
   const clearRoutes = useCallback(() => {
     routesRef.current.forEach((r) => {
       r.polylines.forEach((p) => p.setMap(null));
@@ -165,7 +178,7 @@ export default function TrafficTab() {
     setError(null);
 
     try {
-      const { Route }               = await importLibrary("routes");
+      const { Route }                 = await importLibrary("routes");
       const { AdvancedMarkerElement } = await importLibrary("marker");
 
       const res = await Route.computeRoutes({
@@ -188,15 +201,11 @@ export default function TrafficTab() {
         return;
       }
 
-      /* Place start / end markers */
       const mkPin = (pos: LL, color: string, label: string) => {
         const el = document.createElement("div");
-        el.style.cssText = `
-          width:34px;height:34px;border-radius:50% 50% 50% 0;
-          background:${color};transform:rotate(-45deg);
-          border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);
-          display:flex;align-items:center;justify-content:center;
-        `;
+        el.style.cssText = `width:34px;height:34px;border-radius:50% 50% 50% 0;
+          background:${color};transform:rotate(-45deg);border:3px solid #fff;
+          box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;`;
         const inner = document.createElement("span");
         inner.style.cssText = "transform:rotate(45deg);font-size:13px;font-weight:800;color:#fff;font-family:'Overpass',sans-serif;";
         inner.textContent = label;
@@ -206,7 +215,6 @@ export default function TrafficTab() {
       startMarker.current = mkPin(origin, "#0B5D3B", "A");
       endMarker.current   = mkPin(dest,   "#D93025", "B");
 
-      /* Render each route */
       const built: RouteResult[] = [];
       const infos: { durationMs: number; distanceM: number; staticMs: number }[] = [];
 
@@ -215,7 +223,6 @@ export default function TrafficTab() {
         const color  = ROUTE_COLORS[i] ?? ROUTE_COLORS[ROUTE_COLORS.length - 1];
         const weight = ROUTE_WEIGHT[i] ?? 5;
 
-        /* Traffic-coloured polylines */
         const polylines = r.createPolylines({
           polylineOptions: { strokeColor: color, strokeWeight: weight, strokeOpacity: i === 0 ? 1 : 0.6, zIndex: raw.length - i },
         });
@@ -224,10 +231,9 @@ export default function TrafficTab() {
           p.setMap(mapRef.current);
         });
 
-        /* Travel time label at midpoint */
-        const path = (r.path ?? []).map(ll);
-        const mid  = midpoint(path);
-        const dMs  = r.durationMillis ?? 0;
+        const path  = (r.path ?? []).map(ll);
+        const mid   = midpoint(path);
+        const dMs   = r.durationMillis ?? 0;
         const delay = Math.round(((r.durationMillis ?? 0) - (r.staticDurationMillis ?? 0)) / 60000);
 
         const labelEl = document.createElement("div");
@@ -239,19 +245,9 @@ export default function TrafficTab() {
         `;
         labelEl.addEventListener("click", () => selectRoute(i));
 
-        const lm = new AdvancedMarkerElement({
-          map: mapRef.current,
-          position: mid,
-          content: labelEl,
-        });
+        const lm = new AdvancedMarkerElement({ map: mapRef.current, position: mid, content: labelEl });
 
-        built.push({
-          polylines,
-          labelMarker: lm,
-          durationMs: dMs,
-          distanceM: r.distanceMeters ?? 0,
-          staticDurationMs: r.staticDurationMillis ?? 0,
-        });
+        built.push({ polylines, labelMarker: lm, durationMs: dMs, distanceM: r.distanceMeters ?? 0, staticDurationMs: r.staticDurationMillis ?? 0 });
         infos.push({ durationMs: dMs, distanceM: r.distanceMeters ?? 0, staticMs: r.staticDurationMillis ?? 0 });
       }
 
@@ -260,7 +256,6 @@ export default function TrafficTab() {
       setPicked(0);
       applyPickedStyle(0, built);
 
-      /* Fit bounds */
       if (raw[0]?.viewport) {
         mapRef.current.fitBounds(raw[0].viewport, { top: 60, bottom: 60, left: 40, right: 40 });
       }
@@ -274,16 +269,14 @@ export default function TrafficTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clearRoutes]);
 
-  /* ── Apply visual selection to route index ────────────────────────────── */
   function applyPickedStyle(idx: number, routes: RouteResult[]) {
     routes.forEach((r, i) => {
-      const color  = i === idx ? (ROUTE_COLORS[0]) : (ROUTE_COLORS[i] ?? ROUTE_COLORS[ROUTE_COLORS.length - 1]);
+      const color   = i === idx ? ROUTE_COLORS[0] : (ROUTE_COLORS[i] ?? ROUTE_COLORS[ROUTE_COLORS.length - 1]);
       const opacity = i === idx ? 1 : 0.45;
       const weight  = i === idx ? 8 : 5;
       r.polylines.forEach((p) =>
         p.setOptions({ strokeColor: color, strokeOpacity: opacity, strokeWeight: weight, zIndex: i === idx ? 99 : routes.length - i })
       );
-      /* Update label selected state */
       const el = r.labelMarker.content as HTMLElement;
       if (el) el.dataset.selected = String(i === idx);
     });
@@ -300,8 +293,10 @@ export default function TrafficTab() {
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setFrom({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setFromLabel("My location");
+        const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setFrom(loc);
+        setFromConfirmed("My location");
+        fromAc.setLabel("My location");
         setLocating(false);
       },
       (err) => {
@@ -318,10 +313,36 @@ export default function TrafficTab() {
     );
   }
 
-  /* ── Show route button ────────────────────────────────────────────────── */
+  /* ── Confirm tap ──────────────────────────────────────────────────────── */
+  function handleConfirmTap() {
+    if (!tapPoint || !tapTarget) return;
+    if (tapTarget === "from") {
+      setFrom(tapPoint);
+      setFromConfirmed(tapLabel);
+      fromAc.setLabel(tapLabel);
+    } else {
+      setTo(tapPoint);
+      setToConfirmed(tapLabel);
+      toAc.setLabel(tapLabel);
+    }
+    if (tapMarker.current) { tapMarker.current.map = null; tapMarker.current = null; }
+    setTapTarget(null);
+    setTapPoint(null);
+    setTapLabel("");
+    setError(null);
+  }
+
+  function handleCancelTap() {
+    if (tapMarker.current) { tapMarker.current.map = null; tapMarker.current = null; }
+    setTapTarget(null);
+    setTapPoint(null);
+    setTapLabel("");
+  }
+
+  /* ── Show route ───────────────────────────────────────────────────────── */
   async function handleShowRoute() {
     if (!to) {
-      setError({ heading: "Enter a destination.", hint: "Type an address or place in the Destination field.", icon: <AlertTriangle size={18} /> });
+      setError({ heading: "Enter a destination.", hint: "Type an address, or tap the map to place a destination pin.", icon: <AlertTriangle size={18} /> });
       return;
     }
     let origin = from;
@@ -337,14 +358,15 @@ export default function TrafficTab() {
           )
         );
         setFrom(origin);
-        setFromLabel("My location");
+        setFromConfirmed("My location");
+        fromAc.setLabel("My location");
       } catch (err: any) {
         setBusy(false);
         setError({
           heading: err.code === 1 ? "Location access denied." : "Could not get your location.",
           hint: err.code === 1
-            ? 'Allow location in browser settings, or type a starting point in "Starting point".'
-            : "GPS timed out. Type a starting point instead.",
+            ? 'Allow location in browser settings, or tap the map to set a starting point.'
+            : "GPS timed out. Tap the map to set a starting point instead.",
           icon: <MapPinOff size={18} />,
         });
         return;
@@ -353,7 +375,6 @@ export default function TrafficTab() {
     await drawRoutes(origin, to);
   }
 
-  /* ── Back from map view ───────────────────────────────────────────────── */
   function handleBack() {
     clearRoutes();
     setScreen("search");
@@ -363,347 +384,172 @@ export default function TrafficTab() {
   /* ── Render ───────────────────────────────────────────────────────────── */
 
   const isMap = screen === "map";
+  const isTapping = !!tapTarget;
 
   return (
     <>
-      {/* ── Styles (scoped by .tt- prefix) ─────────────────────────────── */}
       <style>{`
-        /* ── Shell ──────────────────────────────────────────────────────── */
         .tt-shell {
-          position: relative;
-          width: 100%;
-          height: 100%;
-          display: flex;
-          flex-direction: column;
-          background: var(--bg-page);
-          overflow: hidden;
+          position: relative; width: 100%; height: 100%;
+          display: flex; flex-direction: column;
+          background: var(--bg-page); overflow: hidden;
         }
-
-        /* ── Map canvas ─────────────────────────────────────────────────── */
         .tt-map {
-          position: absolute;
-          inset: 0;
+          position: absolute; inset: 0;
           top: calc(-1 * env(safe-area-inset-top, 0px));
           bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
           z-index: 0;
         }
-
-        /* ── Search panel ───────────────────────────────────────────────── */
         .tt-panel {
-          position: relative;
-          z-index: 10;
+          position: relative; z-index: 10;
           background: var(--bg-surface);
           box-shadow: 0 2px 16px rgba(16,35,26,0.10);
-          padding: 16px;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          /* On desktop, panel is a fixed left column */
+          padding: 16px; display: flex; flex-direction: column; gap: 10px;
         }
         @media (min-width: 768px) {
           .tt-panel {
-            position: absolute;
-            top: 0; left: 0;
-            width: 360px;
-            height: 100%;
-            overflow-y: auto;
+            position: absolute; top: 0; left: 0;
+            width: 360px; height: 100%; overflow-y: auto;
             box-shadow: 4px 0 24px rgba(16,35,26,0.12);
             padding: calc(16px + env(safe-area-inset-top,0px)) 16px
                      calc(16px + env(safe-area-inset-bottom,0px));
           }
           .tt-map { left: 360px; }
         }
-        /* Mobile: hide panel when map is showing */
         @media (max-width: 767px) {
           .tt-panel[data-hidden="true"] { display: none; }
         }
-
-        /* ── Panel heading ──────────────────────────────────────────────── */
         .tt-panel__heading {
-          font-size: 1.1rem;
-          font-weight: 800;
-          color: var(--text-primary);
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding-bottom: 4px;
+          font-size: 1.1rem; font-weight: 800; color: var(--text-primary);
+          display: flex; align-items: center; gap: 8px; padding-bottom: 4px;
         }
         .tt-panel__heading-dot {
-          width: 10px; height: 10px;
-          border-radius: 50%;
-          background: var(--c-green);
-          display: inline-block;
-          flex-shrink: 0;
+          width: 10px; height: 10px; border-radius: 50%;
+          background: var(--c-green); display: inline-block; flex-shrink: 0;
         }
-
-        /* ── Autocomplete field wrapper ─────────────────────────────────── */
-        .tt-field {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
+        .tt-field { display: flex; flex-direction: column; gap: 4px; }
         .tt-field__label {
-          font-size: 0.75rem;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.08em;
-          color: var(--text-muted);
-          padding-left: 2px;
+          font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+          letter-spacing: 0.08em; color: var(--text-muted); padding-left: 2px;
         }
-        .tt-field gmp-place-autocomplete {
-          width: 100%;
-          color-scheme: light;
-          border-radius: 10px;
-          overflow: hidden;
-        }
-
-        /* ── Location button ────────────────────────────────────────────── */
         .tt-loc-btn {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          background: var(--c-green-lt);
-          color: var(--c-green);
-          border: none;
-          border-radius: 10px;
-          padding: 0 14px;
-          min-height: 48px;
-          width: 100%;
-          text-align: left;
-          font-family: inherit;
-          font-size: 0.9rem;
-          font-weight: 600;
-          cursor: pointer;
+          display: flex; align-items: center; gap: 8px;
+          background: var(--c-green-lt); color: var(--c-green); border: none;
+          border-radius: 10px; padding: 0 14px; min-height: 48px; width: 100%;
+          text-align: left; font-family: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer;
         }
         .tt-loc-btn:hover    { filter: brightness(0.96); }
         .tt-loc-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-        /* ── Divider ────────────────────────────────────────────────────── */
-        .tt-divider {
-          height: 1px;
-          background: var(--border);
-          margin: 2px 0;
-        }
-
-        /* ── Show route button ──────────────────────────────────────────── */
+        .tt-divider { height: 1px; background: var(--border); margin: 2px 0; }
         .tt-submit {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          background: var(--c-yellow);
-          color: var(--c-ink);
-          font-family: inherit;
-          font-size: 1rem;
-          font-weight: 800;
-          border: none;
-          border-radius: 12px;
-          padding: 0 20px;
-          min-height: 52px;
-          width: 100%;
-          cursor: pointer;
-          transition: background 0.15s;
-          margin-top: 4px;
+          display: flex; align-items: center; justify-content: center; gap: 8px;
+          background: var(--c-yellow); color: var(--c-ink); font-family: inherit;
+          font-size: 1rem; font-weight: 800; border: none; border-radius: 12px;
+          padding: 0 20px; min-height: 52px; width: 100%; cursor: pointer;
+          transition: background 0.15s; margin-top: 4px;
         }
         .tt-submit:hover    { background: var(--c-yellow-dk); }
         .tt-submit:disabled { opacity: 0.5; cursor: not-allowed; }
-
-        /* ── Error banner ───────────────────────────────────────────────── */
         .tt-error {
-          display: flex;
-          align-items: flex-start;
-          gap: 10px;
-          background: var(--bg-error);
-          border: 1.5px solid var(--border-error);
-          border-radius: 12px;
-          padding: 12px 14px;
-          font-size: 0.88rem;
-          line-height: 1.5;
-          color: var(--text-primary);
+          display: flex; align-items: flex-start; gap: 10px;
+          background: var(--bg-error); border: 1.5px solid var(--border-error);
+          border-radius: 12px; padding: 12px 14px; font-size: 0.88rem;
+          line-height: 1.5; color: var(--text-primary);
         }
         .tt-error__icon  { flex-shrink: 0; margin-top: 1px; color: var(--c-red); }
         .tt-error__body strong { display: block; font-weight: 700; margin-bottom: 2px; }
-
-        /* ── Route info strip (desktop panel / mobile overlay) ─────────── */
-        .tt-route-strip {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          margin-top: 4px;
-        }
-        .tt-route-row {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          padding: 12px 14px;
-          border-radius: 12px;
-          border: 2px solid var(--border);
-          background: var(--bg-surface);
-          cursor: pointer;
-          transition: border-color 0.15s, background 0.15s;
+        .tt-tap-bar {
+          display: flex; flex-direction: column; gap: 8px;
+          background: var(--c-green-lt); border-radius: 10px; padding: 10px 12px;
           font-size: 0.88rem;
         }
-        .tt-route-row:hover                { border-color: var(--c-green); }
-        .tt-route-row[data-picked="true"]  {
-          border-color: var(--c-green);
-          background: var(--c-green-lt);
+        .tt-tap-bar__label {
+          display: flex; align-items: center; gap: 6px;
+          font-weight: 600; color: var(--c-green);
         }
-        .tt-route-row__dot {
-          width: 12px; height: 12px; border-radius: 50%;
-          flex-shrink: 0;
-        }
-        .tt-route-row__time {
-          font-size: 1.1rem;
-          font-weight: 800;
-          color: var(--text-primary);
-          white-space: nowrap;
-        }
-        .tt-route-row__meta {
-          color: var(--text-muted);
-          font-size: 0.82rem;
-        }
-        .tt-route-row__delay {
-          color: var(--c-red);
-          font-weight: 700;
-          margin-left: auto;
-          white-space: nowrap;
-        }
-        .tt-route-row__clear {
-          color: var(--c-green);
-          font-weight: 700;
-          margin-left: auto;
-          white-space: nowrap;
-          font-size: 0.82rem;
-        }
-
-        /* ── Floating back button (mobile map view) ─────────────────────── */
-        .tt-back-btn {
-          position: absolute;
-          top: calc(14px + env(safe-area-inset-top, 0px));
-          left: 14px;
-          z-index: 20;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          background: var(--bg-surface);
-          color: var(--text-primary);
-          border: none;
-          border-radius: 10px;
-          padding: 0 14px;
-          min-height: 48px;
-          font-family: inherit;
-          font-size: 0.9rem;
-          font-weight: 700;
+        .tt-tap-bar__actions { display: flex; gap: 8px; }
+        .tt-tap-btn {
+          flex: 1; display: flex; align-items: center; justify-content: center;
+          gap: 6px; background: var(--bg-surface); color: var(--text-primary);
+          border: 1.5px solid var(--border); font-family: inherit; font-size: 0.88rem;
+          font-weight: 600; border-radius: 10px; padding: 0 12px; min-height: 44px;
           cursor: pointer;
+        }
+        .tt-tap-btn--confirm {
+          background: var(--c-green); color: #fff; border-color: var(--c-green);
+        }
+        .tt-tap-hint {
+          font-size: 0.78rem; color: var(--text-muted); font-style: italic;
+        }
+        .tt-route-strip { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+        .tt-route-row {
+          display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+          border-radius: 12px; border: 2px solid var(--border);
+          background: var(--bg-surface); cursor: pointer; transition: border-color 0.15s, background 0.15s;
+          font-size: 0.88rem;
+        }
+        .tt-route-row:hover               { border-color: var(--c-green); }
+        .tt-route-row[data-picked="true"] { border-color: var(--c-green); background: var(--c-green-lt); }
+        .tt-route-row__dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+        .tt-route-row__time { font-size: 1.1rem; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
+        .tt-route-row__meta { color: var(--text-muted); font-size: 0.82rem; }
+        .tt-route-row__delay { color: var(--c-red); font-weight: 700; margin-left: auto; white-space: nowrap; }
+        .tt-route-row__clear { color: var(--c-green); font-weight: 700; margin-left: auto; white-space: nowrap; font-size: 0.82rem; }
+        .tt-back-btn {
+          position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); left: 14px;
+          z-index: 20; display: flex; align-items: center; gap: 6px;
+          background: var(--bg-surface); color: var(--text-primary); border: none;
+          border-radius: 10px; padding: 0 14px; min-height: 48px; font-family: inherit;
+          font-size: 0.9rem; font-weight: 700; cursor: pointer;
           box-shadow: 0 2px 12px rgba(16,35,26,0.22);
         }
         .tt-back-btn:hover { background: var(--c-green-lt); }
-        /* On desktop the panel is always visible; hide the floating back btn */
         @media (min-width: 768px) { .tt-back-btn { display: none; } }
-
-        /* ── Mobile route info strip overlay ────────────────────────────── */
-        /*
-         * Shown as a bottom sheet overlay over the map on mobile.
-         * On desktop this content lives inside the panel.
-         */
         .tt-mobile-strip {
-          position: absolute;
-          bottom: 0; left: 0; right: 0;
-          z-index: 20;
-          background: var(--bg-surface);
-          border-radius: 20px 20px 0 0;
+          position: absolute; bottom: 0; left: 0; right: 0; z-index: 20;
+          background: var(--bg-surface); border-radius: 20px 20px 0 0;
           box-shadow: 0 -4px 20px rgba(16,35,26,0.14);
           padding: 8px 16px calc(48px + env(safe-area-inset-bottom, 0px));
-          max-height: 42dvh;
-          overflow-y: auto;
+          max-height: 42dvh; overflow-y: auto;
         }
         .tt-mobile-strip::before {
-          content: '';
-          display: block;
-          width: 36px; height: 4px;
-          background: var(--border);
-          border-radius: 2px;
-          margin: 0 auto 12px;
+          content: ''; display: block; width: 36px; height: 4px;
+          background: var(--border); border-radius: 2px; margin: 0 auto 12px;
         }
         @media (min-width: 768px) { .tt-mobile-strip { display: none; } }
-
-        /* ── Route label overlays on the map ────────────────────────────── */
         .tt-route-label {
-          background: var(--bg-surface);
-          border-radius: 8px;
-          padding: 5px 10px;
-          box-shadow: 0 2px 8px rgba(16,35,26,0.22);
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          cursor: pointer;
-          border: 2px solid transparent;
-          font-family: 'Overpass', system-ui, sans-serif;
-          transition: border-color 0.15s;
-          pointer-events: auto;
-          white-space: nowrap;
+          background: var(--bg-surface); border-radius: 8px; padding: 5px 10px;
+          box-shadow: 0 2px 8px rgba(16,35,26,0.22); display: flex; align-items: center;
+          gap: 5px; cursor: pointer; border: 2px solid transparent;
+          font-family: 'Overpass', system-ui, sans-serif; transition: border-color 0.15s;
+          pointer-events: auto; white-space: nowrap;
         }
-        .tt-route-label[data-selected="true"] {
-          border-color: var(--c-green);
-          background: var(--c-green-lt);
-        }
-        .tt-route-label__time {
-          font-size: 0.88rem;
-          font-weight: 800;
-          color: var(--text-primary);
-        }
-        .tt-route-label__delay {
-          font-size: 0.75rem;
-          font-weight: 700;
-          color: var(--c-red);
-        }
-
-        /* ── Traffic legend ─────────────────────────────────────────────── */
+        .tt-route-label[data-selected="true"] { border-color: var(--c-green); background: var(--c-green-lt); }
+        .tt-route-label__time { font-size: 0.88rem; font-weight: 800; color: var(--text-primary); }
+        .tt-route-label__delay { font-size: 0.75rem; font-weight: 700; color: var(--c-red); }
         .tt-legend {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          flex-wrap: wrap;
-          font-size: 0.75rem;
-          font-weight: 600;
-          color: var(--text-muted);
-          padding: 6px 0 2px;
+          display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+          font-size: 0.75rem; font-weight: 600; color: var(--text-muted); padding: 6px 0 2px;
         }
-        .tt-legend__item {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-        }
-        .tt-legend__swatch {
-          width: 24px; height: 5px;
-          border-radius: 3px;
-        }
-
-        /* ── Loading spinner ────────────────────────────────────────────── */
-        @keyframes tt-spin {
-          to { transform: rotate(360deg); }
-        }
+        .tt-legend__item { display: flex; align-items: center; gap: 4px; }
+        .tt-legend__swatch { width: 24px; height: 5px; border-radius: 3px; }
+        @keyframes tt-spin { to { transform: rotate(360deg); } }
         .tt-spinner {
-          width: 20px; height: 20px;
-          border: 3px solid var(--border);
-          border-top-color: var(--c-green);
-          border-radius: 50%;
-          animation: tt-spin 0.7s linear infinite;
-          flex-shrink: 0;
+          width: 20px; height: 20px; border: 3px solid var(--border);
+          border-top-color: var(--c-green); border-radius: 50%;
+          animation: tt-spin 0.7s linear infinite; flex-shrink: 0;
         }
         @media (prefers-reduced-motion: reduce) {
           .tt-spinner { animation: none; opacity: 0.5; }
-          .tt-submit, .tt-loc-btn, .tt-route-row, .tt-back-btn { transition: none; }
+          .tt-submit, .tt-loc-btn, .tt-route-row, .tt-back-btn, .tt-tap-btn { transition: none; }
         }
       `}</style>
 
       <div className="tt-shell">
-        {/* ── Map canvas (always mounted so Google Maps stays attached) ─── */}
         <div className="tt-map" ref={mapBox} />
 
-        {/* ── Search panel ──────────────────────────────────────────────── */}
+        {/* ── Search / info panel ──────────────────────────────────────── */}
         <div className="tt-panel" data-hidden={String(isMap)}>
-
           <div className="tt-panel__heading">
             <span className="tt-panel__heading-dot" aria-hidden="true" />
             Live traffic map
@@ -712,36 +558,106 @@ export default function TrafficTab() {
           {/* From field */}
           <div className="tt-field">
             <div className="tt-field__label">Starting point</div>
-            <div ref={fromBoxEl} />
-            {fromLabel === "My location" && (
-              <div style={{ fontSize: "0.78rem", color: "var(--c-green)", fontWeight: 600, paddingLeft: 2 }}>
-                ✓ Using your current location
+            {!isTapping && (
+              <PlaceInput ac={fromAc} placeholder="Starting point" id="tt-from"
+                confirmedHint={fromConfirmed && fromAc.label === "" ? fromConfirmed : undefined} />
+            )}
+            {isTapping && tapTarget === "from" && (
+              <div style={{ fontSize: "0.82rem", color: "var(--c-green)", fontWeight: 600 }}>
+                Tap the map to set starting point
               </div>
             )}
           </div>
 
           {/* Use my location */}
-          <button
-            className="tt-loc-btn"
-            onClick={handleUseMyLocation}
-            disabled={locating || !mapReady}
-            type="button"
-            aria-label="Use my current location as starting point"
-          >
-            <LocateFixed size={18} aria-hidden="true" />
-            {locating ? "Getting location…" : "Use my location"}
-          </button>
+          {!isTapping && (
+            <button className="tt-loc-btn" onClick={handleUseMyLocation}
+              disabled={locating || !mapReady} type="button"
+              aria-label="Use my current location as starting point">
+              <LocateFixed size={18} aria-hidden="true" />
+              {locating ? "Getting location…" : "Use my location"}
+            </button>
+          )}
 
           <div className="tt-divider" />
 
           {/* To field */}
           <div className="tt-field">
             <div className="tt-field__label">Destination</div>
-            <div ref={toBoxEl} />
+            {!isTapping && !quotaHit && (
+              <PlaceInput ac={toAc} placeholder="Destination" id="tt-to"
+                confirmedHint={toConfirmed && toAc.label === "" ? toConfirmed : undefined} />
+            )}
+            {/* Quota hit — replace text field with tap instruction */}
+            {quotaHit && !isTapping && (
+              <div className="tt-error" style={{ background: "var(--bg-warn)", borderColor: "var(--border-warn)" }} role="alert">
+                <span className="tt-error__icon" style={{ color: "var(--icon-warn)" }} aria-hidden="true"><MapPin size={18} /></span>
+                <div className="tt-error__body">
+                  <strong>Search limit reached for today.</strong>
+                  <span>Tap the map to choose your destination.</span>
+                </div>
+              </div>
+            )}
+            {isTapping && tapTarget === "to" && (
+              <div style={{ fontSize: "0.82rem", color: "var(--c-red)", fontWeight: 600 }}>
+                Tap the map to set destination
+              </div>
+            )}
           </div>
 
+          {/* Tap-to-set confirm bar */}
+          {isTapping && (
+            <div className="tt-tap-bar" role="status">
+              <div className="tt-tap-bar__label">
+                <MapPin size={15} aria-hidden="true" />
+                {tapPoint ? tapLabel : `Tap the map to set ${tapTarget === "from" ? "starting point" : "destination"}`}
+              </div>
+              {tapPoint && (
+                <div className="tt-tap-bar__actions">
+                  <button className="tt-tap-btn" type="button" onClick={handleCancelTap}>Cancel</button>
+                  <button className="tt-tap-btn tt-tap-btn--confirm" type="button" onClick={handleConfirmTap}>
+                    Confirm
+                  </button>
+                </div>
+              )}
+              {!tapPoint && (
+                <div className="tt-tap-hint">Pan or zoom the map, then tap a location.</div>
+              )}
+            </div>
+          )}
+
+          {/* Tap-to-set trigger buttons (quota or manual) */}
+          {!isTapping && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => { setTapTarget("from"); setTapPoint(null); setTapLabel(""); }}
+                style={{
+                  flex: 1, minHeight: 40, background: "none", border: "1.5px solid var(--border)",
+                  borderRadius: 8, fontSize: "0.78rem", fontWeight: 600, color: "var(--text-muted)",
+                  cursor: "pointer", fontFamily: "inherit", padding: "0 8px",
+                }}
+                aria-label="Tap the map to set starting point"
+              >
+                📍 Tap map for start
+              </button>
+              <button
+                type="button"
+                onClick={() => { setTapTarget("to"); setTapPoint(null); setTapLabel(""); }}
+                style={{
+                  flex: 1, minHeight: 40, background: "none", border: "1.5px solid var(--border)",
+                  borderRadius: 8, fontSize: "0.78rem", fontWeight: 600, color: "var(--text-muted)",
+                  cursor: "pointer", fontFamily: "inherit", padding: "0 8px",
+                }}
+                aria-label="Tap the map to set destination"
+              >
+                📍 Tap map for end
+              </button>
+            </div>
+          )}
+
           {/* Error */}
-          {error && (
+          {error && !isTapping && (
             <div className="tt-error" role="alert">
               <span className="tt-error__icon" aria-hidden="true">{error.icon}</span>
               <div className="tt-error__body">
@@ -753,130 +669,89 @@ export default function TrafficTab() {
 
           {/* Traffic legend */}
           <div className="tt-legend" aria-label="Traffic colour key">
-            <div className="tt-legend__item">
-              <div className="tt-legend__swatch" style={{ background: "#00AA55" }} />
-              Clear
-            </div>
-            <div className="tt-legend__item">
-              <div className="tt-legend__swatch" style={{ background: "#FF8C00" }} />
-              Slow
-            </div>
-            <div className="tt-legend__item">
-              <div className="tt-legend__swatch" style={{ background: "#CC0000" }} />
-              Heavy
-            </div>
+            <div className="tt-legend__item"><div className="tt-legend__swatch" style={{ background: "#00AA55" }} />Clear</div>
+            <div className="tt-legend__item"><div className="tt-legend__swatch" style={{ background: "#FF8C00" }} />Slow</div>
+            <div className="tt-legend__item"><div className="tt-legend__swatch" style={{ background: "#CC0000" }} />Heavy</div>
           </div>
 
           {/* Submit */}
-          <button
-            className="tt-submit"
-            onClick={handleShowRoute}
-            disabled={busy || !mapReady}
-            type="button"
-          >
-            {busy
-              ? <><div className="tt-spinner" aria-hidden="true" /> Checking traffic…</>
-              : "Show route"
-            }
-          </button>
-
-          {/* Route info (desktop — inside panel) */}
-          {routeInfos.length > 0 && (
-            <>
-              <div className="tt-divider" style={{ marginTop: 8 }} />
-              <div className="tt-route-strip" role="list" aria-label="Route options">
-                {routeInfos.map((r, i) => {
-                  const delay = Math.round((r.durationMs - r.staticMs) / 60000);
-                  return (
-                    <div
-                      key={i}
-                      className="tt-route-row"
-                      data-picked={String(i === picked)}
-                      role="listitem"
-                      onClick={() => selectRoute(i)}
-                      tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && selectRoute(i)}
-                      aria-label={`Route ${i + 1}: ${fmtMins(r.durationMs)}${delay > 0 ? `, ${delay} min delay` : ""}`}
-                    >
-                      <span
-                        className="tt-route-row__dot"
-                        style={{ background: ROUTE_COLORS[i] ?? ROUTE_COLORS[ROUTE_COLORS.length - 1] }}
-                        aria-hidden="true"
-                      />
-                      <div>
-                        <div className="tt-route-row__time">{fmtMins(r.durationMs)}</div>
-                        <div className="tt-route-row__meta">{fmtDist(r.distanceM)}{i === 0 ? " · Fastest" : ""}</div>
-                      </div>
-                      {delay > 0
-                        ? <span className="tt-route-row__delay">+{delay} min traffic</span>
-                        : <span className="tt-route-row__clear">No delay</span>
-                      }
-                    </div>
-                  );
-                })}
-              </div>
-            </>
+          {!isTapping && (
+            <button className="tt-submit" onClick={handleShowRoute} disabled={busy || !mapReady} type="button">
+              {busy
+                ? <><div className="tt-spinner" aria-hidden="true" /> Checking traffic…</>
+                : "Show route"
+              }
+            </button>
           )}
 
+          {/* Route list (desktop panel) */}
+          {routeInfos.length > 0 && !isTapping && (
+            <>
+              <div className="tt-divider" style={{ marginTop: 8 }} />
+              <RouteList infos={routeInfos} picked={picked} onPick={selectRoute} />
+            </>
+          )}
         </div>
 
-        {/* ── Floating back button (mobile map view only) ────────────────── */}
-        {isMap && (
+        {/* ── Floating back button (mobile map view) ───────────────────── */}
+        {isMap && !isTapping && (
           <button className="tt-back-btn" onClick={handleBack} type="button" aria-label="Back to search">
-            <ArrowLeft size={18} aria-hidden="true" />
-            Change locations
+            <ArrowLeft size={18} aria-hidden="true" /> Change locations
           </button>
         )}
 
-        {/* ── Mobile bottom strip (route options while map is shown) ──────── */}
-        {isMap && routeInfos.length > 0 && (
+        {/* ── Mobile bottom sheet ──────────────────────────────────────── */}
+        {isMap && routeInfos.length > 0 && !isTapping && (
           <div className="tt-mobile-strip">
-            <div className="tt-route-strip" role="list" aria-label="Route options">
-              {routeInfos.map((r, i) => {
-                const delay = Math.round((r.durationMs - r.staticMs) / 60000);
-                return (
-                  <div
-                    key={i}
-                    className="tt-route-row"
-                    data-picked={String(i === picked)}
-                    role="listitem"
-                    onClick={() => selectRoute(i)}
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && selectRoute(i)}
-                    aria-label={`Route ${i + 1}: ${fmtMins(r.durationMs)}${delay > 0 ? `, ${delay} min delay` : ""}`}
-                  >
-                    <span
-                      className="tt-route-row__dot"
-                      style={{ background: ROUTE_COLORS[i] ?? ROUTE_COLORS[ROUTE_COLORS.length - 1] }}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <div className="tt-route-row__time">{fmtMins(r.durationMs)}</div>
-                      <div className="tt-route-row__meta">{fmtDist(r.distanceM)}{i === 0 ? " · Fastest" : ""}</div>
-                    </div>
-                    {delay > 0
-                      ? <span className="tt-route-row__delay">+{delay} min traffic</span>
-                      : <span className="tt-route-row__clear">No delay</span>
-                    }
-                  </div>
-                );
-              })}
-            </div>
+            <RouteList infos={routeInfos} picked={picked} onPick={selectRoute} />
           </div>
         )}
 
-        {/* Mobile error while in map view */}
-        {isMap && error && (
+        {/* Mobile error overlay while in map view */}
+        {isMap && error && !isTapping && (
           <div style={{ position: "absolute", top: "calc(14px + env(safe-area-inset-top,0px))", right: 14, left: 72, zIndex: 20 }}>
             <div className="tt-error" role="alert">
               <span className="tt-error__icon" aria-hidden="true">{error.icon}</span>
-              <div className="tt-error__body">
-                <strong>{error.heading}</strong>
-              </div>
+              <div className="tt-error__body"><strong>{error.heading}</strong></div>
             </div>
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/* ── Route list sub-component ───────────────────────────────────────────── */
+interface RouteListProps {
+  infos: { durationMs: number; distanceM: number; staticMs: number }[];
+  picked: number;
+  onPick: (i: number) => void;
+}
+function RouteList({ infos, picked, onPick }: RouteListProps) {
+  return (
+    <div className="tt-route-strip" role="list" aria-label="Route options">
+      {infos.map((r, i) => {
+        const delay = Math.round((r.durationMs - r.staticMs) / 60000);
+        return (
+          <div key={i} className="tt-route-row" data-picked={String(i === picked)}
+            role="listitem" onClick={() => onPick(i)} tabIndex={0}
+            onKeyDown={(e) => e.key === "Enter" && onPick(i)}
+            aria-label={`Route ${i + 1}: ${fmtMins(r.durationMs)}${delay > 0 ? `, ${delay} min delay` : ""}`}
+          >
+            <span className="tt-route-row__dot"
+              style={{ background: ROUTE_COLORS[i] ?? ROUTE_COLORS[ROUTE_COLORS.length - 1] }}
+              aria-hidden="true" />
+            <div>
+              <div className="tt-route-row__time">{fmtMins(r.durationMs)}</div>
+              <div className="tt-route-row__meta">{fmtDist(r.distanceM)}{i === 0 ? " · Fastest" : ""}</div>
+            </div>
+            {delay > 0
+              ? <span className="tt-route-row__delay">+{delay} min traffic</span>
+              : <span className="tt-route-row__clear">No delay</span>
+            }
+          </div>
+        );
+      })}
+    </div>
   );
 }

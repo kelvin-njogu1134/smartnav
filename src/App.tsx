@@ -167,8 +167,6 @@ export default function App() {
 
   /* DOM refs */
   const mapBox  = useRef<HTMLDivElement>(null);
-  const fromBox = useRef<HTMLDivElement>(null);
-  const toBox   = useRef<HTMLDivElement>(null);
 
   /* Google Maps refs */
   const map   = useRef<google.maps.Map | null>(null);
@@ -215,6 +213,11 @@ export default function App() {
   // tab: "navigate" | "traffic"
   const [activeTab, setActiveTab] = useState<"navigate" | "traffic">("navigate");
 
+  // tap-to-set-destination
+  const [tapMode,  setTapMode]  = useState(false);
+  const [tapPoint, setTapPoint] = useState<LL | null>(null);
+  const [tapLabel, setTapLabel] = useState("");
+
   /* ── Voice ────────────────────────────────────────────────────────────── */
 
   const say = (text: string) => {
@@ -228,7 +231,6 @@ export default function App() {
   useEffect(() => {
     (async () => {
       const { Map, TrafficLayer, RenderingType } = await importLibrary("maps");
-      const { PlaceAutocompleteElement } = await importLibrary("places");
       await importLibrary("marker");
 
       map.current = new Map(mapBox.current!, {
@@ -244,29 +246,15 @@ export default function App() {
         follow.current = false;
         setFree(true);
       });
+      // Tap-to-set-destination: any click on the map sets a pending tap point
+      map.current.addListener("click", (e: google.maps.MapMouseEvent) => {
+        if (!e.latLng) return;
+        const pt = e.latLng.toJSON();
+        setTapPoint(pt);
+        setTapLabel(`${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)}`);
+        setTapMode(true);
+      });
       setMapReady(true);
-
-      const makeInput = (
-        box: HTMLDivElement,
-        label: string,
-        save: (p: LL) => void
-      ) => {
-        const input = new PlaceAutocompleteElement({
-          includedRegionCodes: ["ke"],
-        });
-        input.setAttribute("placeholder", label);
-        input.addEventListener("gmp-select", async (e: any) => {
-          const place = e.placePrediction.toPlace();
-          await place.fetchFields({ fields: ["location"] });
-          save(ll(place.location));
-          setRoutes([]);
-          setErrorKind(null);
-        });
-        box.replaceChildren(input);
-      };
-
-      makeInput(fromBox.current!, "From (leave empty for my location)", setFrom);
-      makeInput(toBox.current!, "Where to?", setTo);
     })().catch((err) => {
       setMapReady(true);
       setErrorKind(classifyError(err));
@@ -582,10 +570,27 @@ export default function App() {
             style={{ visibility: uiVisible ? undefined : "hidden" }}
           >
             <SearchCard
-              fromBoxRef={fromBox}
-              toBoxRef={toBox}
+              onFromSelect={(loc) => { setFrom(loc); setRoutes([]); setErrorKind(null); }}
+              onToSelect={(loc)   => { setTo(loc);   setRoutes([]); setErrorKind(null); }}
               onUseMyLocation={handleUseMyLocation}
               locating={locating}
+              tapping={tapMode}
+              tapLabel={tapLabel}
+              onConfirmTap={() => {
+                if (tapPoint) {
+                  setTo(tapPoint);
+                  setRoutes([]);
+                  setErrorKind(null);
+                }
+                setTapMode(false);
+                setTapPoint(null);
+                setTapLabel("");
+              }}
+              onCancelTap={() => {
+                setTapMode(false);
+                setTapPoint(null);
+                setTapLabel("");
+              }}
             />
           </div>
         )}
