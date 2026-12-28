@@ -1,6 +1,7 @@
 /// <reference types="google.maps" />
 import { useEffect, useRef, useState } from "react";
 import { setOptions, importLibrary } from "@googlemaps/js-api-loader";
+import Splash from "./components/Splash";
 
 setOptions({ key: import.meta.env.VITE_MAPS_KEY, v: "weekly", region: "KE" });
 
@@ -111,6 +112,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [muted, setMuted] = useState(false);
   const [free, setFree] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
 
   const say = (text: string) => {
     if (!voice.current) return;
@@ -130,6 +133,7 @@ export default function App() {
       });
       new TrafficLayer().setMap(map.current);
       map.current.addListener("dragstart", () => { follow.current = false; setFree(true); });
+      setMapReady(true);
       const search = (box: HTMLDivElement, label: string, save: (p: LL) => void) => {
         const input = new PlaceAutocompleteElement({ includedRegionCodes: ["ke"] });
         input.setAttribute("placeholder", label);
@@ -143,7 +147,7 @@ export default function App() {
       };
       search(fromBox.current!, "From (leave empty for my location)", setFrom);
       search(toBox.current!, "Where to?", setTo);
-    })().catch(() => setMessage("The map did not load. Check your API key and internet."));
+    })().catch(() => { setMapReady(true); setMessage("The map did not load. Check your API key and internet."); });
     return () => { navigator.geolocation.clearWatch(nav.current.watch); speechSynthesis.cancel(); };
   }, []);
 
@@ -279,8 +283,10 @@ export default function App() {
   return (
     <div className="app">
       <style>{css}</style>
+      <Splash mapReady={mapReady} onDone={() => setSplashDone(true)} />
+      {/* Map div is always mounted so Google Maps can attach to it */}
       <div className="map" ref={mapBox} />
-      <div className="top">
+      <div className="top" style={{ visibility: splashDone ? undefined : "hidden" }}>
         {/* Hidden, not removed, so the search boxes survive a trip */}
         <div className="card" style={{ display: driving ? "none" : undefined }}>
           <div ref={fromBox} />
@@ -293,7 +299,7 @@ export default function App() {
           </div>
         )}
       </div>
-      <div className="sheet">
+      <div className="sheet" style={{ visibility: splashDone ? undefined : "hidden" }}>
         {driving ? (
           <>
             <div className="row">
